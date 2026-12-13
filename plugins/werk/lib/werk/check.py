@@ -1,0 +1,191 @@
+"""ws check: the only writer of a verdict file (check.md), from check scripts or the owner's words."""
+import os
+import shlex
+import subprocess
+import sys
+import tempfile
+
+from werk import paths, runs
+
+# The plugin folder whose kits/ hold the kit scripts; a module attribute so a test can point it elsewhere.
+PLUGIN_ROOT = paths.PLUGIN_ROOT
+CHECKS = os.path.join("_tools", "checks")
+KIT_SCRIPT = "kit.py"
+PARTIAL = 3
+CRASHED = "check script crashed"
+WORDS = "\"<the owner's words>\""
+
+
+def scripts_for(ws, stage):
+    # type: (str, str) -> list
+    """The kit script (or the workspace's kit.py in its place), then the other *.py in name order."""
+    folder = os.path.join(ws, CHECKS, stage)
+    names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+    found = []
+    if KIT_SCRIPT in names:
+        found.append(os.path.join(folder, KIT_SCRIPT))
+    else:
+        kit = paths.load_config(ws).get("kit", "")
+        if kit in paths.kits():  # only an installed kit's scripts, never a path built from config
+            kit_script = os.path.join(PLUGIN_ROOT, "kits", kit, "checks", stage + ".py")
+            if os.path.isfile(kit_script):
+                found.append(kit_script)
+    found += [os.path.join(folder, name) for name in names
+              if name.endswith(".py") and name != KIT_SCRIPT and os.path.isfile(os.path.join(folder, name))]
+    return found
+
+
+def has_script_check(ws, stage):
+    # type: (str, str) -> bool
+    """A check folder that cannot be listed counts as no script check."""
+    try:
+        return bool(scripts_for(ws, stage))
+    except OSError:
+        return False
+
+
+def _command(stage, run, *placeholders):
+    # type: (str, str, *str) -> str
+    words = ["ws", "check", stage] + ([] if run == runs.UNNAMED else [run])
+    return paths.command(words, *placeholders)
+
+
+def _run_script(ws, path, folder):
+    """Run one script. Returns (exit code or None when it could not start, last printed line)."""
+    try:
+        result = subprocess.run([sys.executable, "-I", path, ws, folder], cwd=ws,
+                                capture_output=True, text=True, errors="replace")
+    except OSError as error:
+        sys.stderr.write("%s: %s\n" % (os.path.basename(path), error))
+        return None, ""
+    sys.stdout.write(result.stdout)
+    sys.stderr.write(result.stderr)
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    return result.returncode, lines[-1] if lines else ""
+
+
+def _from_scripts(ws, scripts, folder, day):
+    # type: (str, list, str, str) -> tuple
+    """(line 1, line 2) from running every script in order."""
+    why = partial = None
+    for path in scripts:
+        code, last = _run_script(ws, path, folder)
+        name = os.path.basename(path)[:-len(".py")]
+        if code in (1, PARTIAL) and not last:
+            last = "%s printed no reason" % name
+        if code == PARTIAL:
+            partial = partial or last
+        elif code != 0 and why is None:
+            why = last if code == 1 else CRASHED
+    names = ", ".join(os.path.basename(path)[:-len(".py")] for path in scripts)
+    line2 = "script: %s | %s" % (names, day)
+    if partial:
+        line2 += " | partial: %s" % partial
+    return ("pass" if why is None else runs.FAIL_PREFIX + why), line2
+
+
+def _write(folder, text):
+    # type: (str, str) -> None
+    fd, tmp = tempfile.mkstemp(prefix=".check.", suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp, os.path.join(folder, runs.CHECK_FILE))
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _refuse(what, why, nxt):
+    # type: (str, str, str) -> int
+    sys.stderr.write(paths.fail(what, why, nxt) + "\n")
+    return 2
+
+
+def _file_error(what, path, error):
+    # type: (str, str, OSError) -> int
+    """Refuse with the error and an ls of the nearest folder that exists."""
+    path = error.filename or path
+    near = path
+    while not os.path.isdir(near) and os.path.dirname(near) != near:
+        near = os.path.dirname(near)
+    return _refuse(what, "%s: %s" % (path, error.strerror or error), "ls -la %s" % shlex.quote(near))
+
+
+def _settle(ws, stage, run, text, reopen, again):
+    # type: (str, str, str, str, bool, str) -> int
+    """Under the workspace lock, read the verdict again and write text only when it still may be.
+    Returns 0 when written, 2 when refused. Without the lock nothing is written."""
+    try:
+        with paths.locked(ws, required=True):
+            return _settle_locked(ws, stage, run, text, reopen)
+    except paths.LockError as error:
+        return _refuse("Could not lock the workspace", str(error), again)
+
+
+def _settle_locked(ws, stage, run, text, reopen):
+    # type: (str, str, str, str, bool) -> int
+    folder = runs.run_folder(ws, stage, run)
+    passed = runs.verdict(ws, stage, run) == "pass"
+    if reopen and not passed:
+        return _refuse("Nothing to reopen", "%s has no pass for this run" % stage,
+                       _command(stage, run))
+    if not reopen and passed:
+        return _refuse("This stage has passed", "a passed stage is locked",
+                       _command(stage, run, "--reopen", WORDS))
+    try:
+        _write(folder, text)
+    except OSError as error:
+        return _file_error("Could not write the verdict", folder, error)
+    return 0
+
+
+def run(ws, stage_arg, run_arg, mode, words, today):
+    # type: (str, str, object, object, object, object) -> int
+    """ws check. mode is None, "pass", "fail", "skip" or "reopen"; today is a date. Exit 0, 1 or 2."""
+    try:
+        stage = runs.find_stage(ws, stage_arg)
+        run = runs.resolve_run(ws, run_arg)
+    except runs.RunError as error:
+        sys.stderr.write("%s\n" % error)
+        return 2
+    day = today.isoformat()
+    again = paths.command(["ws", "check", stage_arg] + ([] if run_arg is None else [run_arg])
+                          + ([] if mode is None else ["--" + mode, str(words)]))
+    if mode is not None:
+        words = " ".join(str(words).split())
+        if not words:
+            return _refuse("No words given", "--%s needs the owner's words" % mode,
+                           _command(stage, run, "--" + mode, WORDS))
+    if mode == "reopen":
+        return _settle(ws, stage, run, 'fail: reopened\nowner | %s | "%s"\n' % (day, words), True, again)
+    if runs.verdict(ws, stage, run) == "pass":
+        return _refuse("This stage has passed", "a passed stage is locked",
+                       _command(stage, run, "--reopen", WORDS))
+    folder = runs.run_folder(ws, stage, run)
+    # An invalid verdict is not a pass: the owner's flag may record it again even with no other
+    # file. A script check still needs work to check.
+    rewrite = mode is not None and runs.verdict(ws, stage, run) == "bad"
+    if not rewrite and (not os.path.isdir(folder) or not runs.has_files(ws, stage, run)):
+        return _refuse("Nothing to check", "%s holds no work" % os.path.relpath(folder, ws),
+                       "put the stage's work in %s" % shlex.quote(os.path.relpath(folder, ws)))
+    if mode is None:
+        try:
+            scripts = scripts_for(ws, stage)
+        except OSError as error:
+            return _file_error("Could not read the checks", os.path.join(ws, CHECKS, stage), error)
+        if not scripts:
+            return _refuse("No check script for %s" % stage, "a person decides this stage",
+                           _command(stage, run, "--pass", WORDS))
+        line1, line2 = _from_scripts(ws, scripts, folder, day)
+    else:
+        line1 = runs.FAIL_PREFIX + words if mode == "fail" else "pass"
+        who = "skipped by the owner" if mode == "skip" else "owner"
+        line2 = '%s | %s | "%s"' % (who, day, words)
+    refused = _settle(ws, stage, run, "%s\n%s\n" % (line1, line2), False, again)
+    if refused:
+        return refused
+    return 1 if line1.startswith(runs.FAIL_PREFIX) else 0

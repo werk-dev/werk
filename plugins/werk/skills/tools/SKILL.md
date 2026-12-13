@@ -1,0 +1,38 @@
+---
+name: tools
+description: "Use before building or running a workspace, to check that the tools the kit needs are installed and to install the missing ones."
+---
+# /werk:tools
+
+Check that the tools the workspace needs are on this computer. Install a missing one only after the person says yes.
+
+## Steps
+
+1. Read the kit's tool list: the `tools` entry of `kits/blank/kit.json` in the plugin. The kit file is at `../../kits/blank/kit.json`, seen from this skill's own folder (the "Base directory" Claude Code names when it loads the skill). Open it with the Read tool, never with a shell command. Each tool has a `name`, a `probe` command, a `required` flag, a `reason` and an `install` line for each system.
+2. Run each probe in a shell. A probe that prints a path and exits 0 means the tool is there.
+3. If all tools are there, say so in one line and stop.
+4. For each missing tool, say in one line why it is needed (use its `reason`) and whether it is required. Then ask once: install it? Recommend yes for a required tool.
+5. On a yes, find this system (macos, linux or windows) and run the install line for it. Show the line first. Run the probe again to confirm.
+6. On a no for a required tool, say what will not work and stop. On a no for an optional tool, go on.
+7. Never install silently. Never run an install line the person has not seen.
+8. For a Claude Code plugin, do not install it. Show the install line, such as `claude plugin install <plugin>@<marketplace>`, and ask the person to type it. The default scope is user. Add `--scope project` only if the person wants it for the whole repository.
+
+## Reads
+
+- kits/blank/kit.json in the plugin.
+- The output of each probe.
+
+## Produces
+
+- A list of tools that are present and missing.
+- Installed tools, only after a yes.
+
+## Done when
+
+- Every required tool is present, or the person said no and knows the cost.
+
+## Stop and ask when
+
+- There is no install line for this system. Say so and ask how the person installs it.
+- An install needs administrator rights. Show the line and ask the person to run it.
+- A probe fails in a way you do not understand.

@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: "3.x"
+          # Python 3.9 is the floor; the newest Ubuntu image no longer offers it.
+          - os: ubuntu-24.04
+            python: "3.9"
+          - os: macos-latest
+            python: "3.x"
+          # The Python that macOS ships (3.9) is why 3.9 is the floor.
+          - os: macos-latest
+            python: system
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.python != 'system'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - if: matrix.python != 'system'
+        run: python3 -m unittest discover -s tests -v
+      - if: matrix.python == 'system'
+        run: /usr/bin/python3 --version && /usr/bin/python3 -m unittest discover -s tests -v

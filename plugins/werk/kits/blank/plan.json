@@ -1,0 +1,22 @@
+{
+  "kit": "blank",
+  "name": "Blank workspace",
+  "purpose": "Gather material, draft from it, and finish the draft.",
+  "stages": [
+    {
+      "title": "Gather",
+      "job": "Collect the material the draft needs."
+    },
+    {
+      "title": "Draft",
+      "job": "Write a first draft from the gathered material."
+    },
+    {
+      "title": "Finish",
+      "job": "Revise the draft into its finished form."
+    }
+  ],
+  "protected": [],
+  "answers": [],
+  "existing_docs": []
+}

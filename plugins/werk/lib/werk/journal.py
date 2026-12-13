@@ -1,0 +1,198 @@
+"""The journal: one line per session end or compaction."""
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime
+
+from werk import paths, runs
+
+JOURNAL_DIR = os.path.join("_meta", "journal")
+NEXT_PREFIX = "  next: "
+EVENT_RE = r"[A-Za-z][A-Za-z0-9_-]{0,39}"
+DAY_FILE_RE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}\.md"
+# The cut-off for "verdicts since the last entry": touched only by the hook entries, after their
+# line is written, so ws journal --next does not move it.
+MARKER = ".last-summary"
+
+
+def _journal_dir(ws):
+    # type: (str) -> str
+    return os.path.join(ws, JOURNAL_DIR)
+
+
+def _journal_files(ws):
+    # type: (str) -> list
+    folder = _journal_dir(ws)
+    if not os.path.isdir(folder):
+        return []
+    return sorted(
+        os.path.join(folder, name) for name in os.listdir(folder)
+        if re.fullmatch(DAY_FILE_RE, name) and os.path.isfile(os.path.join(folder, name))
+    )
+
+
+def _shown(run):
+    # type: (str) -> str
+    return "-" if run == runs.UNNAMED else run
+
+
+def _runs_part(ws):
+    # type: (str) -> str
+    open_runs = ["%s@%s" % (_shown(run), runs.current_stage(ws, run))
+                 for run in runs.runs(ws) if not runs.is_finished(ws, run)]
+    return ", ".join(open_runs) or "none"
+
+
+def _mtime(path):
+    # type: (str) -> object
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return None
+
+
+def _verdicts_part(ws):
+    # type: (str) -> str
+    since = _mtime(os.path.join(_journal_dir(ws), MARKER))  # no marker: every verdict counts
+    found = []
+    for stage in runs.stages(ws):
+        for run in runs.runs(ws):
+            result = runs.verdict(ws, stage, run)
+            if result not in ("pass", "fail"):
+                continue
+            changed = _mtime(os.path.join(runs.run_folder(ws, stage, run), runs.CHECK_FILE))
+            if changed is not None and (since is None or changed > since):
+                found.append("%s/%s %s" % (stage, _shown(run), result))
+    return ", ".join(found) or "none"
+
+
+def _changed_count(ws):
+    # type: (str) -> object
+    """Lines of git status --short at the session root, or None outside a git work tree."""
+    try:
+        result = subprocess.run(["git", "status", "--short"], cwd=paths.session_root(ws),
+                                capture_output=True)
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    return len(result.stdout.splitlines())
+
+
+def entry_line(ws, event, now):
+    # type: (str, str, datetime) -> str
+    parts = ["- %s %s" % (now.strftime("%H:%M"), event),
+             "runs: " + _runs_part(ws),
+             "verdicts: " + _verdicts_part(ws)]
+    changed = _changed_count(ws)
+    if changed is not None:
+        parts.append("changed: %d" % changed)
+    return paths.one_line(" | ".join(parts))  # run and stage names on one line
+
+
+def next_line(text):
+    # type: (str) -> str
+    return NEXT_PREFIX + paths.one_line(" ".join(text.splitlines()))
+
+
+def append(ws, line, now):
+    # type: (str, str, datetime) -> str
+    folder = _journal_dir(ws)
+    os.makedirs(folder, exist_ok=True)
+    day = now.strftime("%Y-%m-%d")
+    path = os.path.join(folder, day + ".md")
+    data = (line + "\n").encode("utf-8")
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        try:
+            import fcntl
+        except ImportError:
+            fcntl = None
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        if os.fstat(fd).st_size == 0:
+            data = ("# Journal %s\n\n" % day).encode("utf-8") + data
+        written = os.write(fd, data)
+        if written != len(data):
+            raise OSError("only %d of %d bytes were written to %s" % (written, len(data), path))
+    finally:
+        os.close(fd)
+    return path
+
+
+def _lines(path):
+    # type: (str) -> list
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        return handle.read().splitlines()
+
+
+def last_entry(ws):
+    # type: (str) -> list
+    files = _journal_files(ws)
+    if not files:
+        return []
+    lines = _lines(files[-1])
+    starts = [i for i, line in enumerate(lines) if line.startswith("- ")]
+    if not starts:
+        return []
+    entry = [lines[starts[-1]]]
+    for line in lines[starts[-1] + 1:]:
+        if line.startswith(NEXT_PREFIX):
+            entry.append(line)
+            break
+    return entry
+
+
+def last_next(ws):
+    # type: (str) -> str
+    for path in reversed(_journal_files(ws)):
+        for line in reversed(_lines(path)):
+            if line.startswith(NEXT_PREFIX):
+                return line[len(NEXT_PREFIX):]
+    return ""
+
+
+def _event(stdin):
+    """hook_event_name from JSON on stdin, or manual."""
+    try:
+        if stdin.isatty():
+            return "manual"
+        data = json.loads(stdin.read())
+    except (OSError, ValueError, RecursionError):
+        return "manual"
+    event = data.get("hook_event_name") if isinstance(data, dict) else None
+    return event if _is_event_name(event) else "manual"
+
+
+def _is_event_name(text):
+    """A hook event name is an identifier."""
+    return isinstance(text, str) and re.fullmatch(EVENT_RE, text) is not None
+
+
+def mark_summary(ws):
+    # type: (str) -> None
+    """Move the cut-off of the next entry's verdicts to now."""
+    path = os.path.join(_journal_dir(ws), MARKER)
+    with open(path, "a"):
+        pass
+    os.utime(path, None)
+
+
+def run(ws, stdin, next_text, now):
+    # type: (str, object, object, datetime) -> int
+    """ws journal. now is the time of the entry; the command line passes the real one."""
+    if next_text is not None:
+        try:
+            append(ws, next_line(next_text), now)
+        except (OSError, UnicodeEncodeError) as error:
+            sys.stderr.write(paths.fail("The journal was not written", str(error), "ws doctor") + "\n")
+            return 1
+        return 0
+    try:
+        append(ws, entry_line(ws, _event(stdin), now), now)
+        mark_summary(ws)
+    except OSError:
+        pass
+    return 0

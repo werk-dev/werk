@@ -1,0 +1,22 @@
+{
+  "name": "blank",
+  "run_word": "run",
+  "questions": [],
+  "stages": [],
+  "protected": [],
+  "rendered": [],
+  "review_artifact": "",
+  "tools": [
+    {
+      "name": "python3",
+      "probe": "command -v python3",
+      "required": true,
+      "reason": "the Werk program runs on it",
+      "install": {
+        "macos": "brew install python",
+        "linux": "sudo apt install python3",
+        "windows": "winget install Python.Python.3"
+      }
+    }
+  ]
+}

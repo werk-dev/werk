@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+import os
+import sys
+
+# A bare `ws` starts without -I, so PYTHONPATH and the current folder could shadow modules:
+# start again isolated before anything else is imported.
+if not sys.flags.isolated:
+    os.execv(sys.executable, [sys.executable, "-I", os.path.realpath(__file__)] + sys.argv[1:])
+
+# -I drops the script folder from sys.path, so add the plugin lib folder here.
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")
+)
+
+from werk.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

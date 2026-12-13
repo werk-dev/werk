@@ -1,0 +1,21 @@
+# Credits
+
+Werk builds on public work. Thank you to the authors.
+
+## icm-architect
+
+By RinDig. MIT license. github.com/RinDig/icm-architect, commit 8bc2f5610d3843b3ffa31a142effe6b6337fef3c.
+
+Werk takes the workspace shape and two scripts. The two scripts in `plugins/werk/vendor/icm-architect/` are copied with the original license. links.py is unchanged. index.py carries one listed patch, described in `plugins/werk/vendor/icm-architect/PATCHES.md`.
+
+## ICM, the Interpreted Context Methodology
+
+MIT license.
+
+Werk takes the method: a workspace of numbered stages, each with its own context.
+
+## agent-video-toolkit
+
+MIT license.
+
+Werk takes ideas for the later video kit.

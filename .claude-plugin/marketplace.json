@@ -1,0 +1,13 @@
+{
+  "name": "werk",
+  "owner": {
+    "name": "werk-dev"
+  },
+  "description": "Werk: agent workspaces for any kind of work.",
+  "plugins": [
+    {
+      "name": "werk",
+      "source": "./plugins/werk"
+    }
+  ]
+}
