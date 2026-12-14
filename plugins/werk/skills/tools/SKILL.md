@@ -8,7 +8,7 @@ Check that the tools the workspace needs are on this computer. Install a missing
 
 ## Steps
 
-1. Read the kit's tool list: the `tools` entry of `kits/blank/kit.json` in the plugin. The kit file is at `../../kits/blank/kit.json`, seen from this skill's own folder (the "Base directory" Claude Code names when it loads the skill). Open it with the Read tool, never with a shell command. Each tool has a `name`, a `probe` command, a `required` flag, a `reason` and an `install` line for each system.
+1. Find the kit. In a workspace, it is the `kit` entry of `_meta/workspace.json` (in `werk/` or in the current folder). Before a workspace exists, it is the kit name the caller gives (/werk:new passes the kit it chose), else `blank`. Read the kit's tool list: the `tools` entry of `kits/<kit>/kit.json` in the plugin. The kit file is at `../../kits/<kit>/kit.json`, seen from this skill's own folder (the "Base directory" Claude Code names when it loads the skill). Open both files with the Read tool, never with a shell command. Each tool has a `name`, a `probe` command, a `required` flag, a `reason` and an `install` line for each system.
 2. Run each probe in a shell. A probe that prints a path and exits 0 means the tool is there.
 3. If all tools are there, say so in one line and stop.
 4. For each missing tool, say in one line why it is needed (use its `reason`) and whether it is required. Then ask once: install it? Recommend yes for a required tool.
@@ -19,7 +19,8 @@ Check that the tools the workspace needs are on this computer. Install a missing
 
 ## Reads
 
-- kits/blank/kit.json in the plugin.
+- _meta/workspace.json, when a workspace exists.
+- kits/<kit>/kit.json in the plugin.
 - The output of each probe.
 
 ## Produces

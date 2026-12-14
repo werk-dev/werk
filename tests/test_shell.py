@@ -207,5 +207,39 @@ class Round5Test(unittest.TestCase):
         self.assertEqual(targets("pushd +²; touch a"), ["/w/+²/a"])
 
 
+class CommandWordsTest(unittest.TestCase):
+    def test_command_words_every_scope(self):
+        commands = shell.command_words("a; (b x) | c && d $(e)")
+        self.assertEqual(sorted(words[0] for words in commands), ["a", "b", "c", "d", "e"])
+        self.assertIn(["b", "x"], commands)
+
+    def test_command_words_drops_assignments_and_redirects(self):
+        self.assertEqual(shell.command_words("A=1 B=2 git push -f > out.txt 2>&1 < in.txt"),
+                         [["git", "push", "-f"]])
+        self.assertEqual(shell.command_words("! time git push"), [["git", "push"]])
+
+    def test_command_words_leaves_out_compound_syntax(self):
+        cases = {
+            "if git push -f; then echo a; fi": [["git", "push", "-f"], ["echo", "a"]],
+            "for x in a b; do git push -f; done": [["git", "push", "-f"]],
+            "while true; do (git commit -n); done": [["true"], ["git", "commit", "-n"]],
+            "if a; then b; elif c; then d; else e; fi": [["a"], ["b"], ["c"], ["d"], ["e"]],
+            "{ git push; }": [["git", "push"]],
+            "for x\nin a b\ndo git push -f\ndone": [["git", "push", "-f"]],
+            "for x\n\nin a b; do git push; done": [["git", "push"]],
+            "select x\nin a b\ndo echo; done": [["echo"]],
+            "case y\nin\nesac\ngit push": [["git", "push"]],
+            "function f { git push; }": [["git", "push"]],
+        }
+        for cmd, expected in cases.items():
+            with self.subTest(cmd=cmd):
+                self.assertEqual(sorted(shell.command_words(cmd)), sorted(expected))
+
+    def test_command_words_never_raises(self):
+        self.assertEqual(shell.command_words("git push; echo \"open"), [["git", "push"], ["echo"]])
+        for cmd in ("", ")", "(((", "$(", ">", "'"):
+            shell.command_words(cmd)
+
+
 if __name__ == "__main__":
     unittest.main()

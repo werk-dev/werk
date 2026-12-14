@@ -1,0 +1,40 @@
+{
+  "kit": "software",
+  "name": "Software workspace",
+  "purpose": "Ship changes to this code through a spec, a plan, a build, a check and a pull request.",
+  "stages": [
+    {
+      "title": "Spec",
+      "job": "Write what the change does and how to tell it is done, as numbered acceptance criteria."
+    },
+    {
+      "title": "Plan",
+      "job": "Break the spec into ordered steps, each naming the files it touches."
+    },
+    {
+      "title": "Build",
+      "job": "Carry out the plan step by step on the feature branch, with a commit after each step."
+    },
+    {
+      "title": "Verify",
+      "job": "Run the project's checks and give evidence for every acceptance criterion."
+    },
+    {
+      "title": "Ship",
+      "job": "Open the pull request with the checks table and the review comment."
+    }
+  ],
+  "protected": [],
+  "answers": [],
+  "existing_docs": [],
+  "checks": [
+    {
+      "name": "test",
+      "command": "python3 -c \"print('tests pass')\""
+    },
+    {
+      "name": "lint",
+      "command": "true"
+    }
+  ]
+}

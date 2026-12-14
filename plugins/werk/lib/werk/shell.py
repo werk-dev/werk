@@ -46,6 +46,9 @@ WRITERS_EVERY = ("tee", "touch", "rm")
 WRITERS_LAST = ("cp", "mv")
 KEYWORDS = ("!", "{", "if", "then", "else", "elif", "do", "while", "until", "time")
 SEPARATORS = (";", "\n", "&")
+# Words of compound commands that command_words leaves out where a command name would be.
+COMPOUND = ("if", "then", "elif", "else", "fi", "while", "until", "do", "done", "esac", "{", "}", "!",
+            "time")
 _ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
 
@@ -519,6 +522,63 @@ def _change_folder(name, args, here):
     if here is None:
         return None
     return os.path.normpath(os.path.join(here, word))
+
+
+def command_words(cmd):
+    # type: (str) -> list
+    """The words of every simple command in cmd, in every scope, pipeline part and and-or part.
+
+    Leading NAME=value words and keywords are dropped; redirect words are left out. A ( ) group
+    gives its inner commands, not a command of its own. Never raises.
+    """
+    out = []
+    header = False  # a for, select or case header still waits for its "in" line
+    stack = [_parse(lex(cmd))]
+    while stack:
+        for andor, _ in stack.pop():
+            for pipe in andor:
+                for command in pipe:
+                    if command.scope is not None:
+                        stack.append(command.scope)
+                    words = []
+                    redirect = False
+                    for kind, value in command.items:
+                        if kind == "scope":
+                            stack.append(value)
+                        elif kind == "op":
+                            redirect = True
+                        elif redirect:
+                            redirect = False
+                        else:
+                            words.append(value)
+                    if header and words and words[0] == "in" and not words[0].quoted:
+                        header = False
+                        continue  # for NAME, newlines, then in WORDS: the rest of the header
+                    words, header = _simple(words)
+                    if words:
+                        out.append(words)
+    return out
+
+
+def _simple(words):
+    # type: (list) -> tuple
+    """(words, open header) of a simple command: leading NAME=value words, compound keywords
+    and the headers for NAME in WORDS, select NAME in WORDS, case WORD in, function NAME
+    dropped. open header: a for, select or case header without its "in", which may follow
+    on a later line."""
+    while words:
+        first = words[0]
+        if first.assign or (first in COMPOUND and not first.quoted):
+            words = words[1:]
+        elif first.quoted:
+            break
+        elif first in ("for", "select", "case"):
+            return [], "in" not in words[2:3]  # the whole command is the header
+        elif first == "function":
+            words = words[2:]
+        else:
+            break
+    return words, False
 
 
 def bash_targets(cmd, cwd):

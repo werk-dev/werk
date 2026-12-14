@@ -8,7 +8,7 @@ Build an agent workspace with the person. A workspace is a folder that holds the
 
 ## Steps
 
-1. Run the tools check first: do the steps of /werk:tools. Go on once python3 is there.
+1. Check that `ws` can run: `command -v python3`. If it prints nothing, do the steps of /werk:tools and go on once python3 is there.
 2. Say what you will do in two sentences: ask a few questions, show the plan, build only after a yes.
 3. Ask these five questions, two or three at a time. Give a recommended answer with each. Keep the person's own words.
    - What is the unit of work that repeats?
@@ -17,8 +17,8 @@ Build an agent workspace with the person. A workspace is a folder that holds the
    - What does "done" look like? What leaves the workspace?
    - Who else works with this, and what must they find without asking you?
    Every other question to the person comes one at a time, with a recommended answer.
-4. Ask the kit's own questions, one at a time, from the `questions` list in `kits/blank/kit.json`. The kit file is at `../../kits/blank/kit.json`, seen from this skill's own folder (the "Base directory" Claude Code names when it loads the skill). Open it with the Read tool, never with a shell command. Their answers shape the stages, so ask them before step 5. The list is empty for the blank kit, so skip this step there.
-5. Turn the answers into stages. Each stop to check becomes the border of a stage. "I always check X" becomes the check of that stage. For the blank kit, propose one to three stages. Offer a one-stage workspace when the job fits one saved prompt. Show the stages and let the person keep, drop or rename each one.
+4. Choose the kit: `software` in a code repository (step 7 says how to tell), else `blank`. Do the steps of /werk:tools with that kit's name, before any question that depends on its tools. The kit files are at `../../kits/<kit>/kit.json` and, when it exists, `../../kits/<kit>/new.md`, seen from this skill's own folder (the "Base directory" Claude Code names when it loads the skill). Open them with the Read tool, never with a shell command, and follow new.md along with these steps; a kit's new.md may stop or redirect the setup. Ask the kit's own questions, one at a time, from the `questions` list. Their answers shape the stages, so ask them before step 5. The list is empty for the blank kit, so skip the questions there.
+5. Turn the answers into stages, unless the kit folder holds `contracts/` (software does): then skip this step, because the stages are fixed. Show them with the two lanes and do not offer to drop or rename one. Each stop to check becomes the border of a stage. "I always check X" becomes the check of that stage. For the blank kit, propose one to three stages. Offer a one-stage workspace when the job fits one saved prompt. Show the stages and let the person keep, drop or rename each one.
 6. Choose where to build. Build in the current folder when it is a code repository or an empty folder. Otherwise ask for an empty folder. Turn that folder into an absolute path once, and call it `"<absolute path>"` below. Paths can hold spaces, so always write them inside double quotes, as shown. Preview and build run from the folder the session started in, so a relative path never gets applied twice. When you build in the current folder, leave `--dir` out and leave `-C "<absolute path>"` out of the git commands.
 7. Decide if it is a git repository: run `git -C "<absolute path>" rev-parse --is-inside-work-tree`. It prints `true` in a git repository, also in a linked worktree. A folder with package.json, composer.json, pyproject.toml, Cargo.toml or go.mod is a code repository too, even without git.
 8. In a code repository:
@@ -26,10 +26,10 @@ Build an agent workspace with the person. A workspace is a folder that holds the
    - Look for existing decision records and specs (folders such as docs, adr, specs, rfcs). Ask which ones to link. Put the chosen paths in `existing_docs`, relative to the repository.
 9. Write the plan file to a temp path, such as /tmp/werk-plan.json. Call that path `"<plan>"` below (with the quotes) and use it in every later command. Never name another path. The format is below.
 10. Preview. Run `ws new "<plan>" --dry-run`, or with another folder `ws new "<plan>" --dir "<absolute path>" --dry-run`. Show the list of files. In a code repository also show the lines to be appended to the instruction file and to .gitignore. Ask: build it? Recommend yes.
-11. On a yes, in a git repository, create a new branch before building: `git -C "<absolute path>" switch -c werk-workspace`. Tell the person its name. Stay on the current branch only when the person says so in their own words. Never build on the default branch (main or master) without those words. Outside git, skip this step.
+11. On a yes, in a git repository that already has a commit, create a new branch before building: `git -C "<absolute path>" switch -c werk-workspace`. Tell the person its name. Stay on the current branch only when the person says so in their own words. Never build on the default branch (main or master) without those words. Without a commit, or outside git, skip this step (the kit's new.md says what then).
 12. Build. Run `ws new "<plan>"`, or `ws new "<plan>" --dir "<absolute path>"`. Do not change folder before this step.
 13. Only now change into the folder you built in (`cd "<absolute path>"`, or stay in the current folder). From inside it run `ws doctor`. Show the result. If doctor reports a stop, fix it with the person before you go on.
-14. Fill in the Process steps of each stage contract (stages/NN_name/CONTEXT.md in the workspace you built) with the person, one stage at a time. Keep the first step ("If an input is missing or empty, stop and name it.") as it is and put the person's steps after it. Turn the stops and checks they named into numbered steps. Leave the other headings as they are.
+14. When the kit folder holds `contracts/`, skip this step: the contracts are written. Otherwise fill in the Process steps of each stage contract (stages/NN_name/CONTEXT.md in the workspace you built) with the person, one stage at a time. Keep the first step ("If an input is missing or empty, stop and name it.") as it is and put the person's steps after it. Turn the stops and checks they named into numbered steps. Leave the other headings as they are.
 15. Say once: a plugin installs for one person by default. The project scope exists too. It writes into the committed settings file, so everyone on the repository gets the plugin.
 16. The plan file stays where you wrote it. In your last message, name the plan file's path, `"<plan>"`, so the person can delete it; do not delete it yourself.
 
@@ -37,13 +37,14 @@ Build an agent workspace with the person. A workspace is a folder that holds the
 
 Plain JSON. Only these keys are allowed:
 
-- `kit`: `"blank"`.
+- `kit`: `"blank"` or `"software"`.
 - `name`: the workspace name.
 - `purpose`: one or two sentences.
 - `stages`: one to nine objects. `title` is required and gives the folder name. `job` is one sentence. Two titles must not give the same folder name.
 - `protected`: folders that agents may not write to. Usually empty.
 - `answers`: objects with `question` and `answer`, kept in the workspace.
 - `existing_docs`: paths that exist, relative to the repository.
+- `checks`: software kit only. A list of `{"name", "command"}` built from the first kit question. A name is a slug. A command has no backtick and no line break.
 
 ```json
 {
@@ -65,7 +66,7 @@ If `ws new` refuses, read its Next line and do that. A folder that is not a code
 
 ## Reads
 
-- kits/blank/kit.json in the plugin.
+- kits/<kit>/kit.json and kits/<kit>/new.md in the plugin.
 - The repository's instruction files and any decision records or specs.
 - The output of `ws new` and `ws doctor`.
 

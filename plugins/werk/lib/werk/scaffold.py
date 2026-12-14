@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from werk import VERSION, brief, paths, runs
+from werk import VERSION, brief, kitfile, paths, runs
 from werk.instruction import (BLOCK_MARK, CLAUDE_IMPORT, INSTRUCTION_FILES, ScaffoldError,
                               append_block, has_mark, instruction_case, planned_append)
 from werk.plan import read_plan
@@ -146,27 +146,58 @@ def _setup_answers(answers):
     return "\n".join(lines)
 
 
+def checks_table(checks):
+    # type: (list) -> str
+    """The rows of the checks table, one per check, with each | in a command written \\|."""
+    return "".join("| %s | `%s` |\n" % (check["name"], check["command"].replace("|", "\\|"))
+                   for check in checks)
+
+
+def agents_values(kit, shared):
+    # type: (dict, list) -> dict
+    """The kit's values of AGENTS.md: the run word, its hard rules as items 4 and 5, and its
+    shared files as item 5 of "Where to look"."""
+    rules = "".join("%d. %s\n" % (number, rule) for number, rule in enumerate(kit["hard_rules"], 4))
+    refs = ""
+    if shared:
+        refs = "5. The kit's references: %s.\n" % ", ".join(
+            "[%s](_shared/%s)" % (name, name) for name in sorted(shared))
+    return {"run_word": kit["run_word"], "kit_rules": rules, "kit_refs": refs}
+
+
 def render(plan, kit, nested):
     # type: (dict, dict, bool) -> dict
     """{path relative to the workspace: bytes} for every file but NOW.md."""
     name, purpose = plan["name"].strip(), plan.get("purpose", "").strip()
     folders = stage_folders(plan)
     protected = protected_paths(kit, plan)
+    shared = kitfile.shared_files(kit["name"])
     files = {
         "AGENTS.md": _template("AGENTS.md", name=name, purpose=purpose, first_stage=folders[0],
                                sources=_sources(plan.get("existing_docs", []),
-                                                "../" if nested else "")),
+                                                "../" if nested else ""),
+                               **agents_values(kit, shared)),
         "CONTEXT.md": _template("CONTEXT.md", name=name, purpose=purpose, stages="\n".join(
             "%d. [%s](stages/%s/CONTEXT.md): %s" % (number, folder, folder, _job(stage))
             for number, (folder, stage) in enumerate(zip(folders, plan["stages"]), 1))),
-        "_shared/preferences.md": _template("preferences.md"),
-        "_shared/werk.md": _template("werk.md"),
-        "_shared/setup-answers.md": _setup_answers(plan.get("answers", [])),
     }
+    built_in = {"preferences.md": _template("preferences.md"), "werk.md": _template("werk.md"),
+                "setup-answers.md": _setup_answers(plan.get("answers", []))}
+    for shared_name in kitfile.BUILT_IN_SHARED:
+        files["_shared/" + shared_name] = built_in[shared_name]
     for index, (folder, stage) in enumerate(zip(folders, plan["stages"])):
-        files["stages/%s/CONTEXT.md" % folder] = _template(
-            "stage-CONTEXT.md", folder=folder, title=stage["title"].strip(), job=_job(stage),
-            **stage_values(folders[index - 1] if index else ""))
+        values = dict(stage_values(folders[index - 1] if index else ""), folder=folder,
+                      title=stage["title"].strip(), job=_job(stage))
+        contract = kitfile.contract(kit["name"], folder)
+        files["stages/%s/CONTEXT.md" % folder] = (
+            _template("stage-CONTEXT.md", **values) if contract is None else fill(contract, **values))
+    checks = checks_table(plan.get("checks", []))
+    for shared_name in shared:
+        with open(os.path.join(kitfile.folder(kit["name"]), "shared", shared_name), encoding="utf-8") as handle:
+            rel = "_shared/" + shared_name
+            if rel in files:
+                raise ValueError("render would write %s twice" % rel)
+            files[rel] = fill(handle.read(), name=name, purpose=purpose, checks=checks)
     if not nested:
         files["CLAUDE.md"] = CLAUDE_IMPORT
         files[GITIGNORE] = ignore_block(kit, protected, "")
@@ -605,7 +636,10 @@ def _build(plan, folder, nested, dry_run):
         reason = _unreadable(error)
     if reason:
         return _refuse(reason)
-    kit = paths.load_kit(plan["kit"])
+    try:
+        kit = kitfile.load(plan["kit"])
+    except paths.KitError as error:
+        return _refuse(str(error))
     prefix = NESTED + "/" if nested else ""
     tree = {prefix + rel: data for rel, data in render(plan, kit, nested).items()}
     edits = []
@@ -658,7 +692,10 @@ def _adopt(folder, dry_run):
     if marked:
         return _refuse(paths.fail(".gitignore already holds a Werk block", "# werk:start is in it",
                                   ADOPT_NEXT))
-    kit = paths.load_kit("blank")
+    try:
+        kit = kitfile.load("blank")
+    except paths.KitError as error:
+        return _refuse(str(error))
     protected = list(kit.get("protected", []))
     edits = [("_meta/workspace.json", config_json("blank", protected, False)),
              (GITIGNORE, ignore_block(kit, protected, ""))]

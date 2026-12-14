@@ -5,13 +5,12 @@ import subprocess
 import sys
 import tempfile
 
-from werk import paths, runs
+from werk import kitfile, paths, runs
 
-# The plugin folder whose kits/ hold the kit scripts; a module attribute so a test can point it elsewhere.
-PLUGIN_ROOT = paths.PLUGIN_ROOT
 CHECKS = os.path.join("_tools", "checks")
 KIT_SCRIPT = "kit.py"
 PARTIAL = 3
+PERSON = 4
 CRASHED = "check script crashed"
 WORDS = "\"<the owner's words>\""
 
@@ -27,7 +26,7 @@ def scripts_for(ws, stage):
     else:
         kit = paths.load_config(ws).get("kit", "")
         if kit in paths.kits():  # only an installed kit's scripts, never a path built from config
-            kit_script = os.path.join(PLUGIN_ROOT, "kits", kit, "checks", stage + ".py")
+            kit_script = os.path.join(kitfile.folder(kit), "checks", stage + ".py")
             if os.path.isfile(kit_script):
                 found.append(kit_script)
     found += [os.path.join(folder, name) for name in names
@@ -66,22 +65,25 @@ def _run_script(ws, path, folder):
 
 def _from_scripts(ws, scripts, folder, day):
     # type: (str, list, str, str) -> tuple
-    """(line 1, line 2) from running every script in order."""
-    why = partial = None
+    """(line 1, line 2, person) from running every script in order. person is the last line of
+    the first script that exited PERSON, or None."""
+    why = partial = person = None
     for path in scripts:
         code, last = _run_script(ws, path, folder)
         name = os.path.basename(path)[:-len(".py")]
-        if code in (1, PARTIAL) and not last:
+        if code in (1, PARTIAL, PERSON) and not last:
             last = "%s printed no reason" % name
         if code == PARTIAL:
             partial = partial or last
+        elif code == PERSON:
+            person = person or last
         elif code != 0 and why is None:
             why = last if code == 1 else CRASHED
     names = ", ".join(os.path.basename(path)[:-len(".py")] for path in scripts)
     line2 = "script: %s | %s" % (names, day)
     if partial:
         line2 += " | partial: %s" % partial
-    return ("pass" if why is None else runs.FAIL_PREFIX + why), line2
+    return ("pass" if why is None else runs.FAIL_PREFIX + why), line2, person
 
 
 def _write(folder, text):
@@ -118,10 +120,15 @@ def _file_error(what, path, error):
 def _settle(ws, stage, run, text, reopen, again):
     # type: (str, str, str, str, bool, str) -> int
     """Under the workspace lock, read the verdict again and write text only when it still may be.
-    Returns 0 when written, 2 when refused. Without the lock nothing is written."""
+    Returns 0 when written, 2 when refused. Without the lock nothing is written. A written
+    verdict rebuilds NOW.md under the same lock."""
+    from werk import brief  # brief imports this module
     try:
         with paths.locked(ws, required=True):
-            return _settle_locked(ws, stage, run, text, reopen)
+            code = _settle_locked(ws, stage, run, text, reopen)
+            if code == 0:  # still under the lock, so a later verdict's NOW.md is written last
+                brief.refresh_now(ws)
+            return code
     except paths.LockError as error:
         return _refuse("Could not lock the workspace", str(error), again)
 
@@ -180,7 +187,9 @@ def run(ws, stage_arg, run_arg, mode, words, today):
         if not scripts:
             return _refuse("No check script for %s" % stage, "a person decides this stage",
                            _command(stage, run, "--pass", WORDS))
-        line1, line2 = _from_scripts(ws, scripts, folder, day)
+        line1, line2, person = _from_scripts(ws, scripts, folder, day)
+        if person is not None and line1 == "pass":
+            return _refuse("%s needs a person" % stage, person, _command(stage, run, "--pass", WORDS))
     else:
         line1 = runs.FAIL_PREFIX + words if mode == "fail" else "pass"
         who = "skipped by the owner" if mode == "skip" else "owner"

@@ -2,11 +2,13 @@
 import json
 import os
 
-from werk import paths, runs
+from werk import kitfile, paths, runs
 
 MAX_STAGES = 9
-PLAN_KEYS = ("kit", "name", "purpose", "stages", "protected", "answers", "existing_docs")
+PLAN_KEYS = ("kit", "name", "purpose", "stages", "protected", "answers", "existing_docs", "checks")
 ANSWER_KEYS = ("question", "answer")
+CHECK_KEYS = ("name", "command")
+MAX_CHECKS = 9
 PLAN_NEXT = "fix the plan file, then run ws new <plan file> again"
 
 
@@ -85,6 +87,63 @@ def _stage_problems(stages):
     return problems
 
 
+def _check_problems(checks):
+    # type: (object) -> list
+    if len(checks) > MAX_CHECKS:
+        return [_problem('"checks" holds %d checks' % len(checks), "at most %d fit" % MAX_CHECKS)]
+    problems, seen = [], set()
+    for number, item in enumerate(checks, 1):
+        where = "Check %d" % number
+        found = _entry_problems(where, item, CHECK_KEYS)
+        problems += found
+        if found:
+            continue
+        name, command = item["name"], item["command"]
+        if runs.slugify(name) != name:
+            problems.append(_problem("The check name %r is not a slug" % name,
+                                     "use lower-case letters, digits and dashes, such as %r"
+                                     % (runs.slugify(name) or "test",)))
+        elif name in seen:
+            problems.append(_problem("Two checks are named %s" % name, "each check needs its own name"))
+        seen.add(name)
+        if paths.one_line(command) != command:
+            problems.append(_problem("The command of check %s is not one line" % name,
+                                     "a command holds no line break or control character"))
+        if "`" in command:
+            problems.append(_problem("The command of check %s holds a backtick" % name,
+                                     "the checks table writes each command between backticks"))
+    return problems
+
+
+def _kit_problems(plan):
+    # type: (dict) -> list
+    """The kit's own problems, then what the kit asks of the plan: checks and fixed stages."""
+    name = plan["kit"]
+    try:
+        kit = kitfile.load(name)
+    except paths.KitError as error:
+        return [str(error)]
+    checks = plan.get("checks", [])
+    if not isinstance(checks, list):
+        checks = None  # validate_plan names a checks of the wrong type, whatever the kit
+    has_table = "checks.md" in kitfile.shared_files(name)
+    problems = []
+    if checks is None:
+        pass
+    elif not has_table and checks:
+        problems.append(_problem('The plan has "checks"', "the %s kit has no checks table" % name))
+    elif has_table and not checks:
+        problems.append(_problem('The plan has no "checks"', "the %s kit needs at least one command" % name))
+    if checks:
+        problems += _check_problems(checks)
+    if os.path.isdir(os.path.join(kitfile.folder(name), "contracts")) and not _stage_problems(plan.get("stages")):
+        fixed = kitfile.stage_folders(kit["stages"])
+        if kitfile.stage_folders(plan["stages"]) != fixed:
+            problems.append(_problem("The plan's stages are not the kit's",
+                                     "the %s kit's stages are fixed: %s" % (name, ", ".join(fixed))))
+    return problems
+
+
 def validate_plan(plan, repo="."):
     # type: (dict, str) -> list
     """Every problem with the plan, each in the failure shape. existing_docs are checked in repo."""
@@ -94,6 +153,10 @@ def validate_plan(plan, repo="."):
     if not _text(plan.get("kit")) or plan["kit"] not in paths.kits():
         problems.append(_problem("No kit named %s" % (plan.get("kit"),),
                                  "kits here: %s" % ", ".join(paths.kits())))
+    else:
+        problems += _kit_problems(plan)
+    if "checks" in plan and not isinstance(plan["checks"], list):
+        problems.append(_problem('"checks" is not a list', "the plan gives %r" % (plan["checks"],)))
     if not _text(plan.get("name")):
         problems.append(_problem("The plan has no name", '"name" must be a non-empty string'))
     if "purpose" in plan and not isinstance(plan["purpose"], str):

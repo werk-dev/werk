@@ -4,7 +4,7 @@ import os
 import sys
 import tempfile
 
-from werk import check, journal, paths, runs
+from werk import check, journal, kitfile, paths, runs
 
 NOW_FILE = "NOW.md"
 PREFERENCES = os.path.join("_shared", "preferences.md")
@@ -23,6 +23,16 @@ def _shown(run):
     return "-" if run == runs.UNNAMED else run
 
 
+def _review_kit(ws):
+    # type: (str) -> tuple
+    """(review stage, review artifact) of the workspace's kit; ("", "") when it fails to load."""
+    try:
+        kit = kitfile.load(paths.load_config(ws).get("kit", ""))
+    except Exception:
+        return "", ""
+    return kit["review_stage"], kit["review_artifact"]
+
+
 def needs_you(ws):
     # type: (str) -> list
     problem = paths.config_problem(ws)
@@ -30,6 +40,8 @@ def needs_you(ws):
     stages = runs.stages(ws)
     all_runs = runs.runs(ws)
     unfinished = [run for run in all_runs if not runs.is_finished(ws, run)]
+    review_stage, artifact = _review_kit(ws)
+    tail = ": open %s" % artifact if artifact else ""
     for stage in stages:
         for run in all_runs:
             if runs.verdict(ws, stage, run) == "fail":
@@ -37,8 +49,9 @@ def needs_you(ws):
     for stage in stages:
         for run in unfinished:
             if (runs.verdict(ws, stage, run) is None and runs.has_files(ws, stage, run)
-                    and not check.has_script_check(ws, stage)):
-                lines.append("review %s/%s" % (stage, _shown(run)))
+                    and (not check.has_script_check(ws, stage)
+                         or (stage == review_stage and runs.current_stage(ws, run) == stage))):
+                lines.append("review %s/%s%s" % (stage, _shown(run), tail))
     for run in all_runs:
         for later, earlier in runs.out_of_order(ws, run):
             lines.append("order: %s/%s has work, %s has no pass" % (later, _shown(run), earlier))
@@ -131,6 +144,15 @@ def write_now(ws, now=None):
         raise
 
 
+def refresh_now(ws):
+    # type: (str) -> None
+    """Rebuild NOW.md after a verdict or a journal entry; never fails the command that called it."""
+    try:
+        write_now(ws)
+    except Exception:
+        pass
+
+
 def _preferences(ws):
     # type: (str) -> object
     """The lines of the preferences file after its heading, or None when it is missing."""
@@ -180,36 +202,39 @@ def _status_failed(error):
 
 def run(ws, hook):
     # type: (object, bool) -> int
-    """ws brief. With hook, never fails and stays silent outside a workspace."""
+    """ws brief. NOW.md is built and written under the workspace lock, never required: without
+    it, the same as before. With hook, never fails and stays silent outside a workspace."""
     if hook:
         if ws is None:
             return 0
         try:
-            try:
-                now = build_now(ws)
-                text = brief_text(ws, now)
-            except Exception as error:
-                now, text = None, _status_failed(error)
-            if now is not None:
+            with paths.locked(ws):  # as ws check and ws journal: the last writer has the latest state
                 try:
-                    write_now(ws, now)
-                except Exception:
-                    pass
+                    now = build_now(ws)
+                    text = brief_text(ws, now)
+                except Exception as error:
+                    now, text = None, _status_failed(error)
+                if now is not None:
+                    try:
+                        write_now(ws, now)
+                    except Exception:
+                        pass
             sys.stdout.write(hook_json(text) + "\n")
         except Exception:
             pass
         return 0
-    try:
-        now = build_now(ws)
-        text = brief_text(ws, now)
-    except Exception as error:
-        sys.stderr.write(paths.fail("The status was not read", "%s: %s" % (type(error).__name__, error),
-                                    "ws doctor") + "\n")
-        return 1
-    try:
-        write_now(ws, now)
-    except OSError as error:
-        sys.stderr.write(paths.fail("NOW.md was not written", str(error), "ws doctor") + "\n")
-        return 1
+    with paths.locked(ws):
+        try:
+            now = build_now(ws)
+            text = brief_text(ws, now)
+        except Exception as error:
+            sys.stderr.write(paths.fail("The status was not read", "%s: %s" % (type(error).__name__, error),
+                                        "ws doctor") + "\n")
+            return 1
+        try:
+            write_now(ws, now)
+        except OSError as error:
+            sys.stderr.write(paths.fail("NOW.md was not written", str(error), "ws doctor") + "\n")
+            return 1
     sys.stdout.write(text)
     return 0

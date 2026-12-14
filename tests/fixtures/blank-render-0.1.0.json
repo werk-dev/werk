@@ -1,0 +1,28 @@
+{
+  "nested": {
+    "AGENTS.md": "d535a0b87b1a785dec1e08fdfd53fbbf14d62762db7f7006c64ad6b7a80cbfc8",
+    "CONTEXT.md": "990f07b9a56efd89f9761f6082c82b6e3db4d7ecd00c05c99630359adfdceb09",
+    "_shared/preferences.md": "60687f7ca681f371abf10ec9062d3278ea9576aca9df11be82676ab53dfdfe23",
+    "_shared/setup-answers.md": "a404fac2dd5708de08c883eb55b94944c74259ee893bf9920de511ac74a81be5",
+    "_shared/werk.md": "b15986c5ee80724f0ef4d0f8aabb7ff9f9ca73b4221269ca1582ec9c5b38a6c4",
+    "_tools/index.py": "8bd98b77f9754a20fc8e99e2050f3bab6b44c7f2d9c4135a7886ab2e0774d335",
+    "_tools/links.py": "c2bf754759e241300525d47bf01a584b22d4acd7f4e05a6867af6b89e9cf9d6b",
+    "stages/01_gather/CONTEXT.md": "7c4bc57430a9077ed5b259c3dcd3bb64eda6da4d4cbe1a0b3de3adc357aee806",
+    "stages/02_draft/CONTEXT.md": "4ed27100b2ef008b30d5c9ee680579d24e6e847ab7adc639f66141b776923c0f",
+    "stages/03_finish/CONTEXT.md": "ede7964738595a3fde2f290d1b2bf116557bb8792c6075fecb1d4c8d5866dbeb"
+  },
+  "root": {
+    ".gitignore": "c3042d61712fca6caac177f5c9d98fedc0d24c7e32dfb3ce333265b999c92123",
+    "AGENTS.md": "d535a0b87b1a785dec1e08fdfd53fbbf14d62762db7f7006c64ad6b7a80cbfc8",
+    "CLAUDE.md": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
+    "CONTEXT.md": "990f07b9a56efd89f9761f6082c82b6e3db4d7ecd00c05c99630359adfdceb09",
+    "_shared/preferences.md": "60687f7ca681f371abf10ec9062d3278ea9576aca9df11be82676ab53dfdfe23",
+    "_shared/setup-answers.md": "a404fac2dd5708de08c883eb55b94944c74259ee893bf9920de511ac74a81be5",
+    "_shared/werk.md": "b15986c5ee80724f0ef4d0f8aabb7ff9f9ca73b4221269ca1582ec9c5b38a6c4",
+    "_tools/index.py": "8bd98b77f9754a20fc8e99e2050f3bab6b44c7f2d9c4135a7886ab2e0774d335",
+    "_tools/links.py": "c2bf754759e241300525d47bf01a584b22d4acd7f4e05a6867af6b89e9cf9d6b",
+    "stages/01_gather/CONTEXT.md": "7c4bc57430a9077ed5b259c3dcd3bb64eda6da4d4cbe1a0b3de3adc357aee806",
+    "stages/02_draft/CONTEXT.md": "4ed27100b2ef008b30d5c9ee680579d24e6e847ab7adc639f66141b776923c0f",
+    "stages/03_finish/CONTEXT.md": "ede7964738595a3fde2f290d1b2bf116557bb8792c6075fecb1d4c8d5866dbeb"
+  }
+}

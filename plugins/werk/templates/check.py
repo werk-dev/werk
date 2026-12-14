@@ -3,7 +3,7 @@
 
     python3 -I _tools/checks/{{stage}}/{{slug}}.py WORKSPACE RUN_FOLDER
 
-Prints one fact about the run folder. Exits 0 when the fact holds, 1 when it does not.
+Prints one fact about the run folder. Exits 0 when the fact holds, 1 when it does not, 3 for a partial pass, 4 when a person must decide.
 """
 import sys
 

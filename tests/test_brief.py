@@ -4,12 +4,13 @@ import io
 import json
 import os
 import subprocess
+import sys
 import unittest
 from unittest import mock
 
-from helpers import LAYOUTS, PLUGIN, TmpCase, make_workspace, run_ws
+from helpers import LAYOUTS, PLUGIN, SOFTWARE_STAGES, TmpCase, make_kits, make_workspace, run_ws
 
-from werk import brief
+from werk import brief, paths
 
 
 def put(path, text):
@@ -35,6 +36,67 @@ def write_journal(ws, text):
 class BriefTest(TmpCase):
     def fixture(self, layout="root", **kwargs):
         return make_workspace(layout, **kwargs)[0]
+
+    def kit_workspace(self, layout="root", **overrides):
+        """A software-kit workspace and a fixture kits folder. Returns (ws, root, sub, kits)."""
+        kits = make_kits(**overrides)
+        ws, root, sub = make_workspace(layout, stages=SOFTWARE_STAGES)
+        config_path = os.path.join(ws, "_meta", "workspace.json")
+        with open(config_path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        config["kit"] = "software"
+        with open(config_path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+        return ws, root, sub, kits
+
+    def now_with_kits(self, ws, kits):
+        with mock.patch.object(paths, "KITS_DIR", kits):
+            return brief.build_now(ws)
+
+    def ship_ready(self, ws, run="add-login"):
+        for stage in SOFTWARE_STAGES[:4]:
+            make_run(ws, stage, run, check="pass")
+        make_run(ws, "05_ship", run, work=True)
+
+    def test_review_stage_line_in_now(self):
+        for layout in LAYOUTS:
+            ws, root, sub, kits = self.kit_workspace(layout)
+            self.ship_ready(ws)
+            for where in (root, sub) if layout == "nested" else (root,):
+                with self.subTest(layout=layout, where=where):
+                    code = ("import sys; sys.path.insert(0, sys.argv[1]); from werk import paths; "
+                            "paths.KITS_DIR = sys.argv[2]; from werk.cli import main; "
+                            "sys.exit(main(['ws', 'brief']))")
+                    result = subprocess.run([sys.executable, "-I", "-c", code,
+                                             os.path.join(PLUGIN, "lib"), kits],
+                                            cwd=where, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    needs = result.stdout.split("## Needs you\n")[1].split("\n\n")[0]
+                    self.assertEqual(needs, "review 05_ship/add-login: open the pull request")
+
+    def test_review_stage_line_not_shown_once_a_verdict_exists(self):
+        ws, _, _, kits = self.kit_workspace()
+        self.ship_ready(ws)
+        put(os.path.join(ws, "_tools", "checks", "05_ship", "pr.py"), "import sys\nsys.exit(0)\n")
+        self.assertIn("review 05_ship/add-login: open the pull request", self.now_with_kits(ws, kits))
+        make_run(ws, "05_ship", "add-login", check="fail: no pull request")
+        now = self.now_with_kits(ws, kits)
+        self.assertNotIn("review 05_ship", now)
+        self.assertIn("fix 05_ship/add-login: no pull request", now)
+
+    def test_generic_review_line_gets_artifact(self):
+        ws, _, _, kits = self.kit_workspace()
+        make_run(ws, "01_spec", "add-login", work=True)
+        self.assertIn("review 01_spec/add-login: open the pull request\n", self.now_with_kits(ws, kits))
+        broken = make_kits(review_stage="99_nope")
+        self.assertIn("review 01_spec/add-login\n", self.now_with_kits(ws, broken))
+
+    def test_blank_review_lines_unchanged(self):
+        ws = self.fixture(stages=("01_brief", "02_draft"))
+        make_run(ws, "01_brief", "sample", check="pass")
+        make_run(ws, "02_draft", "sample", work=True)
+        now = brief.build_now(ws)
+        self.assertEqual(now.split("## Needs you\n")[1].split("\n\n")[0], "review 02_draft/sample")
 
     def test_now_exact_for_two_runs(self):
         ws = self.fixture()
@@ -321,6 +383,58 @@ class BriefTest(TmpCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
                     self.assertTrue(context.startswith("# NOW"))
+
+    def test_now_is_built_and_written_under_the_lock(self):
+        ws = self.fixture()
+        held = []
+        real = paths.locked
+        real_build, real_write = brief.build_now, brief.write_now
+
+        @contextlib.contextmanager
+        def tracking(folder, required=False):
+            self.assertFalse(required)
+            with real(folder, required):
+                held.append(folder)
+                yield
+                held.pop()
+
+        for hook in (False, True):
+            with self.subTest(hook=hook):
+                seen = []
+
+                def build(w):
+                    seen.append(("build", list(held)))
+                    return real_build(w)
+
+                def write(w, now=None):
+                    seen.append(("write", list(held)))
+                    return real_write(w, now)
+
+                with mock.patch.object(paths, "locked", tracking), \
+                        mock.patch.object(brief, "build_now", side_effect=build), \
+                        mock.patch.object(brief, "write_now", side_effect=write), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(brief.run(ws, hook), 0)
+                self.assertEqual(seen, [("build", [ws]), ("write", [ws])])
+
+    def test_hook_without_the_lock_still_writes(self):
+        ws = self.fixture()
+
+        @contextlib.contextmanager
+        def unlocked(folder, required=False):
+            yield
+
+        out = io.StringIO()
+        with mock.patch.object(paths, "locked", unlocked), contextlib.redirect_stdout(out):
+            self.assertEqual(brief.run(ws, True), 0)
+        self.assertTrue(os.path.isfile(os.path.join(ws, "NOW.md")))
+        self.assertIn("additionalContext", out.getvalue())
+
+    def test_hook_never_fails_when_the_lock_raises(self):
+        ws = self.fixture()
+        with mock.patch.object(paths, "locked", side_effect=RuntimeError("no lock")), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(brief.run(ws, True), 0)
 
     def test_outside_workspace(self):
         from helpers import make_tmp

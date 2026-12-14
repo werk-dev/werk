@@ -494,6 +494,34 @@ class DoctorTest(TmpCase):
             text = self.has(fresh("root")[0], "weakens it", "nothere")
         self.assertTrue(text.endswith("Fix: install nothere, then run exit 3 to confirm"), text)
 
+    def test_doctor_names_uninstalled_kit(self):
+        def plant(ws, root):
+            path = os.path.join(ws, "_meta", "workspace.json")
+            with open(path, encoding="utf-8") as handle:
+                config = json.load(handle)
+            put(path, json.dumps(dict(config, kit="media")))
+        self.each_layout(plant, "weakens it", "Kit media is not installed in this plugin")
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, _ = fresh(layout)
+                plant(ws, None)
+                result = self.doctor(ws)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("[weakens it] Kit media is not installed in this plugin. Fix: update the "
+                              "werk plugin, then run ws doctor", result.stdout)
+
+    def test_doctor_stops_on_a_broken_kit(self):
+        kit = dict(paths.load_kit("blank"), stage=[])
+        with mock.patch.object(paths, "load_kit", return_value=kit):
+            text = self.has(fresh("root")[0], "stops work", '"stage"')
+        self.assertTrue(text.endswith("Fix: fix kits/blank/kit.json"), text)
+        self.assertNotIn("Next:", text)
+
+    def test_doctor_stops_on_an_unreadable_kit(self):
+        with mock.patch.object(paths, "load_kit", side_effect=PermissionError(13, "Permission denied")):
+            text = self.has(fresh("root")[0], "stops work", "kits/blank/kit.json")
+        self.assertIn("cannot be read", text)
+
     # --- not enabled -------------------------------------------------------
 
     def test_no_preferences(self):

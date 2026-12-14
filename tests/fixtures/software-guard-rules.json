@@ -1,0 +1,73 @@
+[
+  {
+    "program": "git",
+    "subcommand": "push",
+    "value_options": [
+      "-C",
+      "-c",
+      "--git-dir",
+      "--work-tree",
+      "-o",
+      "--push-option",
+      "--repo",
+      "--receive-pack",
+      "--exec"
+    ],
+    "words": [
+      "--force",
+      "--force-with-lease",
+      "--force-if-includes"
+    ],
+    "prefixes": [
+      "--force-with-lease=",
+      "+"
+    ],
+    "letters": "f",
+    "what": "git push --force is refused",
+    "why": "a pushed branch is shared history",
+    "next": "git pull --rebase, then git push"
+  },
+  {
+    "program": "git",
+    "subcommand": "",
+    "value_options": [
+      "-C",
+      "-c",
+      "--git-dir",
+      "--work-tree",
+      "-m",
+      "-F",
+      "--message",
+      "--file"
+    ],
+    "words": [
+      "--no-verify"
+    ],
+    "prefixes": [],
+    "letters": "",
+    "what": "--no-verify is refused",
+    "why": "the hooks are the project's own checks",
+    "next": "fix what the hook reports, then run the command again without --no-verify"
+  },
+  {
+    "program": "git",
+    "subcommand": "commit",
+    "value_options": [
+      "-m",
+      "-F",
+      "-C",
+      "-c",
+      "-t",
+      "--author",
+      "--date",
+      "--git-dir",
+      "--work-tree"
+    ],
+    "words": [],
+    "prefixes": [],
+    "letters": "n",
+    "what": "git commit -n is refused",
+    "why": "-n skips the hooks, like --no-verify",
+    "next": "fix what the hook reports, then run the command again without --no-verify"
+  }
+]

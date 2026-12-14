@@ -6,7 +6,7 @@ import shlex
 import subprocess
 import sys
 
-from werk import paths, runs, scaffold
+from werk import kitfile, paths, runs, scaffold
 
 TEMPLATES = scaffold.TEMPLATES
 DECISIONS = os.path.join("_shared", "decisions")
@@ -85,6 +85,11 @@ def _stage_numbers(ws):
 def make_stage(ws, title):
     # type: (str, str) -> str
     slug = _slug(title, "stage")
+    kit = paths.load_config(ws).get("kit", "")
+    if kit and os.path.isdir(os.path.join(kitfile.folder(kit), "contracts")):
+        raise MakeError(paths.fail("No new stage in a %s workspace" % kit,
+                                   "the %s kit's stages are fixed" % kit,
+                                   "put the work in one of its stages"))
     with paths.locked(ws, required=True):
         return _make_stage(ws, title, slug)
 

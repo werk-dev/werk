@@ -11,9 +11,9 @@ import sys
 import tempfile
 from unittest import mock
 
-from helpers import PLUGIN, TmpCase, make_tmp, run_ws
+from helpers import PLUGIN, TmpCase, make_kits, make_tmp, run_ws
 
-from werk import VERSION, scaffold
+from werk import VERSION, paths, scaffold
 from werk.plan import validate_plan
 
 PLAN = {
@@ -1287,6 +1287,144 @@ class FinalFixTest(TmpCase):
         self.assertEqual(read(config), "theirs\n")
         with open(os.path.join(folder, ".gitignore"), "rb") as handle:
             self.assertEqual(handle.read(), ignore)
+
+
+
+class ChecksPlanTest(TmpCase):
+    """The plan key checks, and the fixed stages of a kit that ships contracts/."""
+
+    def software_plan(self, **changes):
+        plan = dict(PLAN, kit="software",
+                    stages=[{"title": t, "job": "j"} for t in ("Spec", "Plan", "Build", "Verify", "Ship")],
+                    checks=[{"name": "test", "command": 'npm test -- --grep "a|b" || true'},
+                            {"name": "lint", "command": "npm run lint"}])
+        plan.update(changes)
+        return plan
+
+    def problems(self, plan):
+        with mock.patch.object(paths, "KITS_DIR", make_kits()):
+            return validate_plan(plan)
+
+    def one(self, plan, words):
+        problems = self.problems(plan)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(words, problems[0])
+        self.assertIn("Next: ", problems[0])
+
+    def test_checks_valid(self):
+        self.assertEqual(self.problems(self.software_plan()), [])
+
+    def test_checks_name_not_a_slug(self):
+        self.one(self.software_plan(checks=[{"name": "Unit Tests", "command": "npm test"}]),
+                 "Unit Tests")
+
+    def test_checks_duplicate_name(self):
+        self.one(self.software_plan(checks=[{"name": "test", "command": "a"},
+                                            {"name": "test", "command": "b"}]), "test")
+
+    def test_checks_command_with_backtick(self):
+        self.one(self.software_plan(checks=[{"name": "test", "command": "echo `date`"}]),
+                 "backtick")
+
+    def test_checks_command_with_line_break(self):
+        self.one(self.software_plan(checks=[{"name": "test", "command": "npm test\nnpm run lint"}]),
+                 "one line")
+
+    def test_ten_checks_refused(self):
+        checks = [{"name": "c%d" % n, "command": "true"} for n in range(10)]
+        self.one(self.software_plan(checks=checks), "9")
+
+    def test_checks_with_blank_kit_refused(self):
+        self.one(dict(PLAN, checks=[{"name": "test", "command": "true"}]),
+                 "the blank kit has no checks table")
+        self.assertEqual(self.problems(dict(PLAN, checks=[])), [])
+
+    def test_checks_required_for_software(self):
+        for plan in (self.software_plan(checks=[]), self.software_plan(checks=None)):
+            plan = {key: value for key, value in plan.items() if value is not None}
+            self.one(plan, "the software kit needs at least one command")
+
+    def test_software_plan_with_dropped_stage_refused(self):
+        stages = [{"title": t, "job": "j"} for t in ("Spec", "Plan", "Build", "Ship")]
+        self.one(self.software_plan(stages=stages),
+                 "the software kit's stages are fixed: 01_spec, 02_plan, 03_build, 04_verify, 05_ship")
+
+    def test_software_plan_with_renamed_stage_refused(self):
+        stages = [{"title": t, "job": "j"} for t in ("Spec", "Design", "Build", "Verify", "Ship")]
+        self.one(self.software_plan(stages=stages), "the software kit's stages are fixed")
+
+    def test_checks_wrong_type_refused(self):
+        for value in (None, False, 0, "", {}):
+            with self.subTest(checks=value):
+                self.one(dict(PLAN, checks=value), '"checks"')
+        self.assertEqual(self.problems(dict(PLAN, checks=[])), [])
+        self.assertEqual(self.problems({k: v for k, v in PLAN.items() if k != "checks"}), [])
+
+
+def copied_plugin():
+    """A copy of the plugin whose kits folder can be broken. Returns its root."""
+    root = os.path.join(os.path.realpath(make_tmp()), "plugin copy")
+    shutil.copytree(PLUGIN, root, ignore=shutil.ignore_patterns("__pycache__"))
+    return root
+
+
+def ws_in(plugin, args, cwd):
+    return subprocess.run([sys.executable, "-I", os.path.join(plugin, "bin", "ws")] + list(args),
+                          cwd=cwd, capture_output=True, text=True)
+
+
+def layout_folder(layout):
+    return make_folder() if layout == "root" else make_repo()
+
+
+class BrokenKitTest(TmpCase):
+    """A kit that fails its checks is refused in the failure shape, never a traceback."""
+
+    def assert_refused(self, result, words):
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn(words, result.stderr)
+        self.assertRegex(result.stderr.splitlines()[0], r"\. Why: .+\. Next: \S")
+
+    def test_new_with_a_broken_kit_is_refused(self):
+        plugin = copied_plugin()
+        kit = os.path.join(plugin, "kits", "blank", "kit.json")
+        with open(kit, encoding="utf-8") as handle:
+            data = json.load(handle)
+        with open(kit, "w", encoding="utf-8") as handle:
+            json.dump(dict(data, stage=[]), handle)
+        plan = write_plan()
+        for layout in ("root", "nested"):
+            with self.subTest(layout=layout):
+                folder = layout_folder(layout)
+                self.assert_refused(ws_in(plugin, ["new", plan, "--dir", folder], os.path.dirname(folder)),
+                                    '"stage"')
+
+    def test_adopt_with_a_broken_kit_is_refused(self):
+        plugin = copied_plugin()
+        with open(os.path.join(plugin, "kits", "blank", "kit.json"), "w", encoding="utf-8") as handle:
+            handle.write("{")
+        for layout in ("root", "nested"):
+            with self.subTest(layout=layout):
+                folder = layout_folder(layout)
+                context = os.path.join(folder, "stages", "01_spec", "CONTEXT.md")
+                os.makedirs(os.path.dirname(context))
+                with open(context, "w", encoding="utf-8") as handle:
+                    handle.write("# Spec\n")
+                self.assert_refused(ws_in(plugin, ["new", "--adopt", "--dir", folder], os.path.dirname(folder)),
+                                    "not valid JSON")
+
+    def test_kit_that_breaks_after_validation_is_refused(self):
+        folder = make_folder()
+        error = paths.KitError(paths.fail("kit.json has a problem", "it broke", "fix kits/blank/kit.json"))
+        err = io.StringIO()
+        with mock.patch.object(scaffold, "read_plan", return_value=(dict(PLAN), [])), \
+                mock.patch.object(scaffold.kitfile, "load", side_effect=error), \
+                contextlib.redirect_stderr(err):
+            code = scaffold.run(write_plan(), folder, False, False)
+        self.assertEqual(code, 2)
+        self.assertEqual(err.getvalue(), str(error) + "\n")
+        self.assertEqual(os.listdir(folder), [])
 
 
 if __name__ == "__main__":

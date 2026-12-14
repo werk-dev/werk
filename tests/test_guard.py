@@ -5,7 +5,7 @@ import os
 import unittest
 from unittest import mock
 
-from helpers import LAYOUTS, TmpCase, make_workspace, run_ws
+from helpers import LAYOUTS, TmpCase, make_kits, make_workspace, run_ws
 
 PROTECTED = "WERK-GUARD: footage/ is protected"
 ARCHIVE = "WERK-GUARD: _archive files are not edited"
@@ -427,6 +427,135 @@ class GuardInputTest(TmpCase):
             with contextlib.redirect_stdout(out):
                 self.assertEqual(guard.run(io.StringIO("{}")), 0)
         self.assertEqual(out.getvalue(), "")
+
+
+SOFTWARE_RULES = os.path.join(os.path.dirname(os.path.realpath(__file__)), "fixtures",
+                              "software-guard-rules.json")
+FORCE_PUSH = ("WERK-GUARD: git push --force is refused. Why: a pushed branch is shared history. "
+              "Next: git pull --rebase, then git push")
+REFUSED = (  # (command, the "what" of the rule that refuses it)
+    ("git push --force", "git push --force is refused"),
+    ("git push -f origin x", "git push --force is refused"),
+    ("git push -uf origin x", "git push --force is refused"),
+    ("git push --force-with-lease", "git push --force is refused"),
+    ("git push --force-with-lease=main:abc", "git push --force is refused"),
+    ("git push origin +main", "git push --force is refused"),
+    ("git -C \"repo two\" push --force", "git push --force is refused"),
+    ("cd src && git push -f", "git push --force is refused"),
+    ("(git push -f)", "git push --force is refused"),
+    ("echo hi | git push -f", "git push --force is refused"),
+    ("GIT_TRACE=1 git push -f", "git push --force is refused"),
+    ("/usr/bin/git push -f", "git push --force is refused"),
+    ("git commit --no-verify -m x", "--no-verify is refused"),
+    ("git commit -nm x", "git commit -n is refused"),
+    ("git commit -anm x", "git commit -n is refused"),
+    ("git push --no-verify", "--no-verify is refused"),
+    ("git merge --no-verify x", "--no-verify is refused"),
+    ("if git push -f; then echo a; fi", "git push --force is refused"),
+    ("for x in a b; do git push -f; done", "git push --force is refused"),
+    ("while true; do (git commit -n); done", "git commit -n is refused"),
+    ("git commit -nm\"update docs\"", "git commit -n is refused"),
+    ("git commit -n\"x\"", "git commit -n is refused"),
+    ("git commit -m --no-verify", "--no-verify is refused"),
+    ("git rebase -m --no-verify", "--no-verify is refused"),
+    ("git am -m --no-verify", "--no-verify is refused"),
+    ("git push -o --force origin x", "git push --force is refused"),
+    ("git push '-f'", "git push --force is refused"),
+    ("git push \\-f", "git push --force is refused"),
+    ("git push \"-f\" origin main", "git push --force is refused"),
+    ("git commit \"-n\" -m x", "git commit -n is refused"),
+    ("git push origin -- +main", "git push --force is refused"),
+    ("git push -- origin +main", "git push --force is refused"),
+    ("git commit -a\"n\"m x", "git commit -n is refused"),
+)
+ALLOWED = (
+    "git push",
+    "git push -u origin feat/x",
+    "git push -n",
+    "git push --follow-tags",
+    "git commit -m \"use --force carefully\"",
+    "git commit -m \"-n is fine\"",
+    "git commit -m\"nav\"",
+    "git commit -am\"note\"",
+    "git commit -mn",
+    "git commit -- -n",
+    "echo \"git push -f\"",
+    "git push $FLAGS",
+    "git commit -m \"--no-verify\"",
+    "git merge -m \"--no-verify\" x",
+    "git push -o ci.skip origin main",
+    "git push -of origin main",
+    "git push --push-option=--force origin main",
+    "git commit -m '-n'",
+    "git commit -m x -- \"-n\"",
+    "git commit -m x \"-n is a file\"",
+)
+
+
+class KitGuardTest(TmpCase):
+    """The guard rules of a workspace's kit, read from a fixture software kit."""
+    layout = "root"
+
+    def setUp(self):
+        with open(SOFTWARE_RULES, encoding="utf-8") as handle:
+            self.kits = make_kits(guard=json.load(handle))
+        self.ws, self.root, self.sub = make_workspace(self.layout)
+        self.set_kit("software")
+
+    def set_kit(self, name):
+        path = os.path.join(self.ws, "_meta", "workspace.json")
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        config["kit"] = name
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+
+    def decide(self, command, cwd=None, kits=None):
+        from werk import guard, paths
+
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": cwd or self.ws}
+        with mock.patch.object(paths, "KITS_DIR", kits or self.kits):
+            return guard.decide(payload)
+
+    def test_kit_git_rules_table(self):
+        for command, what in REFUSED:
+            with self.subTest(command=command):
+                reason = self.decide(command)
+                self.assertTrue(reason and reason.startswith("WERK-GUARD: %s. Why: " % what), reason)
+        for command in ALLOWED:
+            with self.subTest(command=command):
+                self.assertIsNone(self.decide(command))
+
+    def test_value_letter_stops_before_it_matches(self):
+        from werk import guard, shell
+
+        rule = {"program": "x", "subcommand": "", "value_options": ["-m"], "words": [], "prefixes": [],
+                "letters": "m", "what": "w", "why": "y", "next": "n"}
+        for command in ("x sub -amnote", "x sub -m v"):
+            with self.subTest(command=command):
+                self.assertIsNone(guard.rule_refusal(rule, shell.command_words(command)[0]))
+
+    def test_force_push_reason_exact(self):
+        self.assertEqual(self.decide("git push --force"), FORCE_PUSH)
+
+    def test_blank_workspace_allows_force_push(self):
+        self.set_kit("blank")
+        self.assertIsNone(self.decide("git push --force"))
+
+    def test_outside_workspace_allows(self):
+        outside = os.path.join(os.path.dirname(self.root), "outside workspace")
+        os.makedirs(outside)
+        self.assertIsNone(self.decide("git push --force", cwd=outside))
+
+    def test_broken_kit_allows(self):
+        self.assertIsNone(self.decide("git push --force", kits=make_kits(guard="not a list")))
+
+    def test_kit_rules_nested_from_subfolder(self):
+        ws, root, sub = make_workspace("nested")
+        self.ws = ws
+        self.set_kit("software")
+        self.assertEqual(sub, os.path.join(root, "src", "deep"))
+        self.assertEqual(self.decide("git push -f", cwd=sub), FORCE_PUSH)
 
 
 if __name__ == "__main__":

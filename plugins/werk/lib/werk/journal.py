@@ -70,10 +70,14 @@ def _verdicts_part(ws):
 
 def _changed_count(ws):
     # type: (str) -> object
-    """Lines of git status --short at the session root, or None outside a git work tree."""
+    """Lines of git status --short at the session root (the whole repository), or None outside a
+    git work tree. This workspace's NOW.md is left out: Werk rebuilds it, it is never a change.
+    With only an exclude pathspec, git status still covers the whole repository."""
     try:
-        result = subprocess.run(["git", "status", "--short"], cwd=paths.session_root(ws),
-                                capture_output=True)
+        root = paths.session_root(ws)
+        now_md = os.path.relpath(os.path.join(ws, "NOW.md"), root)
+        result = subprocess.run(["git", "status", "--short", "--", ":(exclude,literal)" + now_md],
+                                cwd=root, capture_output=True)
     except OSError:
         return None
     if result.returncode != 0:
@@ -180,6 +184,18 @@ def mark_summary(ws):
     os.utime(path, None)
 
 
+def _refresh_now(ws):
+    # type: (str) -> None
+    """Rebuild NOW.md under the workspace lock that ws check holds when it does the same, so the
+    last writer publishes the latest state. Without the lock it still rebuilds."""
+    from werk import brief  # brief imports this module
+    try:
+        with paths.locked(ws):
+            brief.refresh_now(ws)
+    except Exception:
+        pass
+
+
 def run(ws, stdin, next_text, now):
     # type: (str, object, object, datetime) -> int
     """ws journal. now is the time of the entry; the command line passes the real one."""
@@ -189,10 +205,15 @@ def run(ws, stdin, next_text, now):
         except (OSError, UnicodeEncodeError) as error:
             sys.stderr.write(paths.fail("The journal was not written", str(error), "ws doctor") + "\n")
             return 1
+        _refresh_now(ws)
         return 0
     try:
         append(ws, entry_line(ws, _event(stdin), now), now)
+    except OSError:
+        return 0
+    try:
         mark_summary(ws)
     except OSError:
         pass
+    _refresh_now(ws)
     return 0

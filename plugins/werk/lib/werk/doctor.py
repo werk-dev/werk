@@ -5,7 +5,7 @@ import shlex
 import subprocess
 import sys
 
-from werk import VERSION, instruction, journal, paths, runs
+from werk import VERSION, instruction, journal, kitfile, paths, runs
 
 STOPS, WEAKENS, NOT_ENABLED = "stops work", "weakens it", "not enabled"
 TAGS = (STOPS, WEAKENS, NOT_ENABLED)
@@ -321,10 +321,18 @@ def _created_with(config):
 
 
 def _tools(ws, config):
+    name = str(config.get("kit", "blank"))
+    if name not in paths.kits():
+        return [(WEAKENS, _fix("Kit %s is not installed in this plugin" % name,
+                               "update the werk plugin, then run ws doctor"))]
     try:
-        kit = paths.load_kit(str(config.get("kit", "blank")))
-    except (paths.KitError, OSError, ValueError):
-        return []
+        kit = kitfile.load(name)
+    except paths.KitError as error:
+        what_why, _, fix = str(error).rpartition(". Next: ")
+        return [(STOPS, _fix(what_why, fix))]
+    except OSError as error:
+        return [(STOPS, _fix("kits/%s/kit.json cannot be read (%s)" % (name, error.strerror or error),
+                             "update the werk plugin, then run ws doctor"))]
     problems = []
     for tool in kit.get("tools", []):
         result = _run(["sh", "-c", tool.get("probe", "false")], ws)

@@ -9,7 +9,7 @@ import sys
 import unittest
 from unittest import mock
 
-from helpers import LAYOUTS, PLUGIN, TmpCase, make_tmp, make_workspace, run_ws
+from helpers import LAYOUTS, PLUGIN, SOFTWARE_STAGES, TmpCase, make_tmp, make_workspace, run_ws
 
 BAD_CONFIGS = (("protected", None), ("protected", "footage"), ("run_folders", "no"), ("kit", "../x"))
 PLAN = {
@@ -131,6 +131,26 @@ class MakeTest(TmpCase):
         ws, _, sub = make_workspace(self.layout, stages=("01_spec", "99_last"))
         self.refused(["stage", "More"], sub, "No stage number left")
         self.assertEqual(sorted(os.listdir(os.path.join(ws, "stages"))), ["01_spec", "99_last"])
+
+    def set_kit(self, ws, name):
+        path = os.path.join(ws, "_meta", "workspace.json")
+        config = json.loads(read(path))
+        config["kit"] = name
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+
+    def test_make_stage_refused_when_the_kit_has_fixed_stages(self):
+        ws, _, sub = make_workspace(self.layout, stages=SOFTWARE_STAGES)
+        self.set_kit(ws, "software")
+        before = sorted(os.listdir(os.path.join(ws, "stages")))
+        result = self.refused(["stage", "Deploy"], sub, "No new stage in a software workspace. Why: ")
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(sorted(os.listdir(os.path.join(ws, "stages"))), before)
+
+    def test_make_stage_when_the_kit_is_not_installed(self):
+        ws, root, sub = make_workspace(self.layout)
+        self.set_kit(ws, "gone")
+        self.ok(["stage", "Deploy"], sub, self.prefix(ws, root) + "stages/03_deploy/CONTEXT.md")
 
     def test_make_stage_refuses_bad_slug(self):
         _, _, sub = make_workspace(self.layout)

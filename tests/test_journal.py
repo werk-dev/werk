@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import re
@@ -9,7 +11,7 @@ from unittest import mock
 
 from helpers import LAYOUTS, PLUGIN, TmpCase, make_tmp, make_workspace, run_ws
 
-from werk import journal
+from werk import brief, journal
 
 NOW = datetime(2026, 12, 13, 14, 5)
 TODAY = "2026-12-13.md"
@@ -330,6 +332,123 @@ class JournalTest(TmpCase):
         self.assertEqual(result.stdout, "")
         self.assertIn("No workspace here. Why: no _meta/workspace.json at or above ", result.stderr)
         self.assertTrue(result.stderr.endswith(". Next: /werk:new\n"))
+
+
+
+class NowAfterJournalTest(TmpCase):
+    """ws journal rebuilds NOW.md after its entry; NOW.md never counts as a change."""
+
+    def assert_now_is_built(self, ws):
+        with open(os.path.join(ws, "NOW.md"), "rb") as handle:
+            self.assertEqual(handle.read(), brief.build_now(ws).encode("utf-8"))
+
+    def test_now_md_after_next_and_hook_entry(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, _, sub = make_workspace(layout)
+                make_run(ws, "01_spec", "add-login", "fail: too short")
+                result = run_ws(["journal", "--next", "write the plan"], cwd=sub)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+                self.assert_now_is_built(ws)
+                self.assertIn("write the plan", read(os.path.join(ws, "NOW.md")))
+                make_run(ws, "02_plan", "add-login")
+                result = run_ws(["journal"], cwd=sub, stdin='{"hook_event_name": "SessionEnd"}')
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+                self.assert_now_is_built(ws)
+
+    def test_hook_wrapper_rebuilds_now_md(self):
+        hook = os.path.join(PLUGIN, "bin", "ws-hook")
+        env = {"PATH": os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")}
+        for layout in LAYOUTS:
+            for blocked in (False, True):
+                with self.subTest(layout=layout, blocked=blocked):
+                    ws, _, sub = make_workspace(layout)
+                    make_run(ws, "01_spec", "add-login", "fail: too short")
+                    if blocked:
+                        os.makedirs(os.path.join(ws, "NOW.md"))
+                    r = subprocess.run([hook, "journal"], cwd=sub, capture_output=True, text=True,
+                                       env=env, input='{"hook_event_name": "SessionEnd"}')
+                    self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+                    self.assertEqual(len([l for l in entries(ws) if l.startswith("- ")]), 1)
+                    if not blocked:
+                        self.assert_now_is_built(ws)
+
+    def test_now_md_folder_keeps_output_exactly(self):
+        for layout in LAYOUTS:
+            for args, stdin in ((["--next", "x"], ""), ([], '{"hook_event_name": "SessionEnd"}')):
+                with self.subTest(layout=layout, args=args):
+                    ws, _, _ = make_workspace(layout)
+                    os.makedirs(os.path.join(ws, "NOW.md"))
+                    result = run_ws(["journal"] + args, cwd=ws, stdin=stdin)
+                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+                    self.assertEqual(len(entries(ws)), 1)
+
+    def test_now_md_is_never_a_change(self):
+        # nested, the workspace tracked and only the journal ignored: NOW.md would show in git status
+        ws, root, _ = make_workspace("nested")
+        make_run(ws, "01_spec", "add-login", "pass")
+        with open(os.path.join(root, ".gitignore"), "w") as handle:
+            handle.write("/werk/_meta/journal/\n")
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True, capture_output=True)
+        subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "ws"], cwd=root,
+                       check=True, capture_output=True)
+        before = run_ws(["brief"], cwd=ws).stdout
+        os.remove(os.path.join(ws, "NOW.md"))
+        changed = []
+        for _ in range(2):
+            result = run_ws(["journal"], cwd=ws, stdin='{"hook_event_name": "SessionEnd"}')
+            self.assertEqual(result.returncode, 0)
+            self.assertTrue(os.path.isfile(os.path.join(ws, "NOW.md")))
+            changed.append(re.search(r"changed: (\d+)", entries(ws)[-1]).group(1))
+        self.assertEqual(changed, ["0", "0"])
+        after = run_ws(["brief"], cwd=ws).stdout
+        self.assertEqual(before.split("## Last session")[0], after.split("## Last session")[0])
+        self.assertEqual(journal._changed_count(ws), 0)
+
+    def test_failed_append_leaves_now_md_alone(self):
+        ws, _, _ = make_workspace("root")
+        with mock.patch.object(journal, "append", side_effect=OSError("disk full")), \
+                mock.patch("werk.brief.refresh_now") as refresh:
+            self.assertEqual(journal.run(ws, io.StringIO('{"hook_event_name": "SessionEnd"}'), None, NOW), 0)
+        refresh.assert_not_called()
+        self.assertFalse(os.path.exists(os.path.join(ws, "NOW.md")))
+
+    def test_failed_mark_summary_still_refreshes(self):
+        ws, _, _ = make_workspace("root")
+        with mock.patch.object(journal, "mark_summary", side_effect=OSError("read-only")):
+            self.assertEqual(journal.run(ws, io.StringIO('{"hook_event_name": "SessionEnd"}'), None, NOW), 0)
+        self.assert_now_is_built(ws)
+
+    def test_changed_count_covers_the_whole_repository(self):
+        # the workspace is a subfolder of a larger repository: a sibling change still counts
+        ws, _, _ = make_workspace("root")
+        repo = os.path.dirname(ws)
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True, capture_output=True)
+        with open(os.path.join(repo, "sibling.txt"), "w") as handle:
+            handle.write("x\n")
+        with open(os.path.join(ws, "NOW.md"), "w") as handle:
+            handle.write("# NOW\n")
+        status = subprocess.run(["git", "status", "--short"], cwd=ws, capture_output=True, text=True).stdout
+        self.assertIn("sibling.txt", status)
+        self.assertEqual(journal._changed_count(ws), len(status.splitlines()))
+
+    def test_refresh_runs_under_the_workspace_lock(self):
+        ws, _, _ = make_workspace("root")
+        held = []
+        real = journal.paths.locked
+
+        @contextlib.contextmanager
+        def tracking(folder, required=False):
+            with real(folder, required):
+                held.append(folder)
+                yield
+                held.pop()
+
+        seen = []
+        with mock.patch.object(journal.paths, "locked", tracking), \
+                mock.patch("werk.brief.write_now", side_effect=lambda w, now=None: seen.append(list(held))):
+            journal.run(ws, io.StringIO(""), "next thing", NOW)
+        self.assertEqual(seen, [[ws]])
 
 
 if __name__ == "__main__":

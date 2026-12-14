@@ -13,13 +13,15 @@ sys.path.insert(0, os.path.join(PLUGIN, "lib"))
 _made = []
 
 
-def run_ws(args, cwd, stdin=""):
+def run_ws(args, cwd, stdin="", env=None):
+    """Run ws; env, when given, is merged over os.environ."""
     return subprocess.run(
         [sys.executable, "-I", os.path.join(PLUGIN, "bin", "ws")] + list(args),
         cwd=cwd,
         input=stdin,
         capture_output=True,
         text=True,
+        env=None if env is None else dict(os.environ, **env),
     )
 
 
@@ -80,3 +82,45 @@ class TmpCase(unittest.TestCase):
         while _made:
             shutil.rmtree(_made[-1])
             _made.pop()
+
+
+SOFTWARE_KIT = {
+    "name": "software",
+    "run_word": "change",
+    "questions": ["Which repository?"],
+    "stages": [{"title": t, "job": "Do the %s work." % t.lower()}
+               for t in ("Spec", "Plan", "Build", "Verify", "Ship")],
+    "protected": [],
+    "rendered": [],
+    "review_artifact": "the pull request",
+    "review_stage": "05_ship",
+    "hard_rules": ["Never push to the default branch."],
+    "tools": [{"name": "git", "probe": "command -v git", "required": True,
+               "reason": "the kit works in a git repository",
+               "install": {"macos": "brew install git"}}],
+    "guard": [{"program": "git", "subcommand": "push", "value_options": ["-o"],
+               "words": ["--force"], "prefixes": ["+"], "letters": "f",
+               "what": "A force push", "why": "it rewrites shared history",
+               "next": "git push"}],
+}
+SOFTWARE_STAGES = ("01_spec", "02_plan", "03_build", "04_verify", "05_ship")
+
+
+def make_kits(**overrides):
+    """A temporary kits folder holding a copy of the blank kit and a fixture software kit
+    (kit.json with overrides applied, a value of None removes the key, five contracts and
+    shared/checks.md). Returns the kits folder."""
+    kits = os.path.join(os.path.realpath(make_tmp()), "kits dir")
+    shutil.copytree(os.path.join(PLUGIN, "kits", "blank"), os.path.join(kits, "blank"))
+    software = os.path.join(kits, "software")
+    os.makedirs(os.path.join(software, "contracts"))
+    os.makedirs(os.path.join(software, "shared"))
+    data = dict(SOFTWARE_KIT, **overrides)
+    with open(os.path.join(software, "kit.json"), "w", encoding="utf-8") as handle:
+        json.dump({key: value for key, value in data.items() if value is not None}, handle, indent=2)
+    for stage in SOFTWARE_STAGES:
+        with open(os.path.join(software, "contracts", stage + ".md"), "w", encoding="utf-8") as handle:
+            handle.write("# {{title}}: %s\n" % stage)
+    with open(os.path.join(software, "shared", "checks.md"), "w", encoding="utf-8") as handle:
+        handle.write("# Checks\n\n{{checks}}\n")
+    return kits

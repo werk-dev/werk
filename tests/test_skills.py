@@ -7,7 +7,7 @@ from helpers import PLUGIN, TmpCase
 
 from werk import cli, plan
 
-SKILLS = ("new", "adopt", "make", "doctor", "status", "tools")
+SKILLS = ("new", "adopt", "make", "doctor", "status", "tools", "learn", "review")
 HEADINGS = ("## Reads", "## Produces", "## Done when", "## Stop and ask when")
 MAX_BYTES = 8000
 EM_DASH = chr(0x2014)
@@ -16,8 +16,10 @@ MUST_NAME = {
     "adopt": ("ws new --adopt",),
     "make": ("ws make", "empty or taken"),
     "doctor": ("ws doctor",),
-    "status": ("ws brief",),
-    "tools": ("ask",),
+    "tools": ("ask", "_meta/workspace.json"),
+    "learn": ("ws make check", "_shared/preferences.md", "diff"),
+    "review": ("ws check", "--pass", "--fail", "own words"),
+    "status": ("ws brief", "/werk:review"),
 }
 
 
@@ -40,7 +42,7 @@ def frontmatter(text):
 
 
 class SkillsTest(TmpCase):
-    def test_six_skills_exist(self):
+    def test_all_skills_exist(self):
         for name in SKILLS:
             with self.subTest(skill=name):
                 self.assertTrue(os.path.isfile(os.path.join(PLUGIN, "skills", name, "SKILL.md")))
@@ -121,7 +123,118 @@ class SkillsTest(TmpCase):
             with self.subTest(skill=name):
                 text = read(name)
                 self.assertIn("Read tool", text)
-                self.assertIn("../../kits/blank/kit.json", text)
+                self.assertIn("../../kits/<kit>/kit.json", text)
+                self.assertNotIn("kits/blank/kit.json", text)
+
+    def test_new_reads_kit_new_md(self):
+        steps = read("new").split("## Steps")[1].split("## The plan file")[0]
+        step = next(line for line in steps.splitlines() if line.startswith("4. "))
+        self.assertIn("../../kits/<kit>/new.md", step)
+        self.assertIn("when it exists", step)
+
+    def test_new_defaults_to_software_in_a_code_repository(self):
+        steps = read("new").split("## Steps")[1].split("## The plan file")[0]
+        step = next(line for line in steps.splitlines() if line.startswith("4. "))
+        self.assertRegex(step, r"`software` in a code repository")
+        self.assertIn("else `blank`", step)
+
+    def test_new_skips_stage_edits_for_a_kit_with_contracts(self):
+        steps = read("new").split("## Steps")[1].split("## The plan file")[0]
+        for number in ("5", "14"):
+            with self.subTest(step=number):
+                step = next(line for line in steps.splitlines() if line.startswith(number + ". "))
+                self.assertIn("`contracts/`", step)
+                self.assertIn("skip", step.lower())
+        stages = next(line for line in steps.splitlines() if line.startswith("5. "))
+        self.assertIn("two lanes", stages)
+        self.assertIn("do not offer to drop or rename", stages)
+
+    def test_new_keeps_the_uncommitted_files_and_branch_steps(self):
+        steps = read("new").split("## Steps")[1].split("## The plan file")[0]
+        self.assertIn("has uncommitted changes, stop", steps)
+        self.assertIn("switch -c werk-workspace", steps)
+
+    def test_plan_section_names_the_checks_key(self):
+        section = read("new").split("## The plan file")[1].split("## Reads")[0]
+        item = next(line for line in section.splitlines() if line.startswith("- `checks`"))
+        for phrase in ("name", "command", "slug", "backtick", "line break"):
+            self.assertIn(phrase, item)
+
+    def test_tools_reads_the_workspace_kit_not_only_blank(self):
+        steps = read("tools").split("## Steps")[1].split("## Reads")[0]
+        self.assertLess(steps.index("_meta/workspace.json"), steps.index("../../kits/<kit>/kit.json"))
+        self.assertIn("else `blank`", steps)
+
+    def test_new_checks_the_tools_of_the_chosen_kit(self):
+        steps = read("new").split("## Steps")[1].split("## The plan file")[0]
+        first = next(line for line in steps.splitlines() if line.startswith("1. "))
+        self.assertIn("command -v python3", first)
+        self.assertNotIn("kit", first)
+        step = next(line for line in steps.splitlines() if line.startswith("4. "))
+        self.assertIn("/werk:tools with that kit's name", step)
+        self.assertLess(step.index("/werk:tools"), step.index("kit's own questions"))
+        self.assertIn("before any question", step)
+        self.assertLess(step.index("Choose the kit"), step.index("/werk:tools"))
+
+    def test_new_branches_only_when_the_repository_has_a_commit(self):
+        steps = read("new").split("## Steps")[1].split("## The plan file")[0]
+        step = next(line for line in steps.splitlines() if line.startswith("11. "))
+        self.assertIn("already has a commit", step)
+        self.assertIn("switch -c werk-workspace", step)
+        self.assertIn("without a commit", step.lower())
+
+    def test_new_lets_a_kits_new_md_stop_or_redirect(self):
+        steps = read("new").split("## Steps")[1].split("## The plan file")[0]
+        step = next(line for line in steps.splitlines() if line.startswith("4. "))
+        self.assertIn("may stop or redirect the setup", step)
+
+    def test_tools_takes_the_kit_name_from_the_caller(self):
+        steps = read("tools").split("## Steps")[1].split("## Reads")[0]
+        self.assertIn("kit name the caller gives", steps)
+        self.assertIn("/werk:new passes", steps)
+
+    def test_review_passes_the_words_as_one_literal_argument(self):
+        steps = read("review").split("## Steps")[1].split("## Reads")[0]
+        self.assertIn("--pass '<words>'", steps)
+        self.assertIn("--fail '<words>'", steps)
+        self.assertNotIn('--pass "', steps)
+        self.assertNotIn('--fail "', steps)
+        self.assertIn("single quotes", steps)
+        self.assertIn("'\\''", steps)
+        example = next(line for line in steps.splitlines() if "Example" in line)
+        self.assertIn('"', example)
+        self.assertIn("$", example)
+        self.assertIn("don'\\''t", example)
+        self.assertIn("ws check 02_plan add-login --pass 'use \"x\" for $HOME, don'\\''t'", example)
+
+    def test_status_points_a_review_line_to_the_review_skill(self):
+        text = read("status")
+        line = next(line for line in text.splitlines() if line.startswith("4. "))
+        self.assertIn("/werk:review", line)
+        self.assertIn(": open", line)
+
+    def test_review_names_the_artifact_and_never_passes_alone(self):
+        text = read("review")
+        steps = text.split("## Steps")[1].split("## Reads")[0]
+        for phrase in ("review_artifact", "../../kits/<kit>/kit.json", "_meta/workspace.json",
+                       "Read tool", "needs a person", "review <stage>/<run>"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, steps)
+        self.assertRegex(steps, r"(?i)wait")
+        self.assertIn("never invent", steps.lower())
+        self.assertIn("never pass or fail", steps.lower())
+        self.assertLess(steps.index("review_artifact"), steps.index("--pass"))
+        self.assertIn("Never close a gate without", text)
+
+    def test_learn_prefers_a_check(self):
+        text = read("learn")
+        steps = text.split("## Steps")[1].split("## Reads")[0]
+        self.assertLess(steps.index("ws make check"), steps.index("_shared/preferences.md"))
+        self.assertIn("never silent", text.lower())
+        self.assertIn("40 lines", steps)
+        self.assertRegex(steps, r"(?i)only on a yes")
+        for trigger in ("corrects", "missed"):
+            self.assertIn(trigger, steps)
 
     def test_new_keeps_the_first_process_step(self):
         steps = read("new").split("## Steps")[1].split("## The plan file")[0]

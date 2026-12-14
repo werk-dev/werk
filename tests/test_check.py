@@ -10,7 +10,7 @@ from unittest import mock
 
 from helpers import LAYOUTS, TmpCase, make_tmp, make_workspace, run_ws
 
-from werk import check
+from werk import brief, check, paths
 
 DAY = datetime.date(2026, 12, 13)
 DATE = r"\d{4}-\d{2}-\d{2}"
@@ -57,6 +57,47 @@ class CheckTest(TmpCase):
         self.assertEqual(code, 0)
         self.assertEqual(out, "spec has 1 line\n")
         self.assertEqual(self.verdict_file(), "pass\nscript: size | 2026-12-13\n")
+
+    def test_exit_4_writes_no_verdict_and_names_next(self):
+        self.add_script("gh", 'print("looking")\nprint("gh is missing")', 4)
+        code, _, err = self.check()
+        self.assertEqual(code, 2)
+        self.assertFalse(os.path.exists(os.path.join(self.run_dir, "check.md")))
+        self.assertEqual(err, "01_spec needs a person. Why: gh is missing. "
+                              "Next: ws check 01_spec alpha --pass \"<the owner's words>\"\n")
+        for layout in LAYOUTS:
+            ws, root, sub = make_workspace(layout)
+            run_dir = os.path.join(ws, "stages", "01_spec", "output", "alpha")
+            put(os.path.join(run_dir, "spec.md"), "the spec\n")
+            put(os.path.join(ws, "_tools", "checks", "01_spec", "gh.py"), script('print("gh is missing")', 4))
+            for where in (root, sub) if layout == "nested" else (root,):
+                with self.subTest(layout=layout, where=where):
+                    result = run_ws(["check", "01_spec", "alpha"], where)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn("needs a person. Why: gh is missing", result.stderr)
+                    self.assertFalse(os.path.exists(os.path.join(run_dir, "check.md")))
+
+    def test_exit_4_then_fail_gives_fail(self):
+        self.add_script("a_person", 'print("gh is missing")', 4)
+        self.add_script("b_size", 'print("spec is empty")', 1)
+        code, _, err = self.check()
+        self.assertEqual(code, 1)
+        self.assertNotIn("needs a person", err)
+        self.assertEqual(self.verdict_file(), "fail: spec is empty\nscript: a_person, b_size | 2026-12-13\n")
+
+    def test_exit_4_without_output(self):
+        self.add_script("quiet", "", 4)
+        code, _, err = self.check()
+        self.assertEqual(code, 2)
+        self.assertIn("01_spec needs a person. Why: quiet printed no reason. Next: ", err)
+
+    def test_owner_pass_after_exit_4(self):
+        self.add_script("gh", 'print("gh is missing")', 4)
+        self.assertEqual(self.check()[0], 2)
+        code, _, _ = self.check(mode="pass", words="the pull request is merged")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.verdict_file(),
+                         'pass\nowner | 2026-12-13 | "the pull request is merged"\n')
 
     def test_invalid_verdict_in_empty_folder_flag_writes_plain_refuses(self):
         folder = os.path.join(self.ws, "stages", "01_spec", "output", "alpha")
@@ -154,7 +195,7 @@ class CheckTest(TmpCase):
     def fake_kit(self, stage="01_spec"):
         plugin = os.path.realpath(make_tmp())
         put(os.path.join(plugin, "kits", "blank", "checks", stage + ".py"), script('print("kit says ok")'))
-        return mock.patch.object(check, "PLUGIN_ROOT", plugin), plugin
+        return mock.patch.object(paths, "KITS_DIR", os.path.join(plugin, "kits")), plugin
 
     def test_scripts_run_in_name_order_after_kit(self):
         self.add_script("b_second", 'print("b")')
@@ -344,7 +385,9 @@ class CheckTest(TmpCase):
         config = json.loads(read(path))
         put(path, json.dumps(dict(config, kit="evil")))
         self.add_script("ok", 'print("ok")')
-        with mock.patch.object(check, "PLUGIN_ROOT", plugin):
+        # evil has a folder in KITS_DIR, but paths.kits() does not list it as installed.
+        with mock.patch.object(paths, "KITS_DIR", os.path.join(plugin, "kits")), \
+                mock.patch.object(paths, "kits", return_value=["blank"]):
             self.assertEqual(check.scripts_for(self.ws, "01_spec"),
                              [os.path.join(self.ws, "_tools", "checks", "01_spec", "ok.py")])
             code, out, _ = self.check()
@@ -418,3 +461,80 @@ class CheckTest(TmpCase):
             self.assertIn(name, command.replace("'\"'\"'", "'"), command)
             r = subprocess.run(["sh", "-c", "ws() { :; }\n" + command], cwd=work, capture_output=True, text=True)
             self.assertFalse(os.path.exists(os.path.join(work, "pwned")), command)
+
+
+class NowAfterCheckTest(TmpCase):
+    """ws check rebuilds NOW.md once it wrote a verdict; a NOW.md it cannot write changes nothing."""
+
+    def workspace(self, layout):
+        ws, _, _ = make_workspace(layout)
+        put(os.path.join(ws, "stages", "01_spec", "output", "alpha", "spec.md"), "the spec\n")
+        return ws
+
+    def assert_now_is_built(self, ws):
+        with open(os.path.join(ws, "NOW.md"), "rb") as handle:
+            self.assertEqual(handle.read(), brief.build_now(ws).encode("utf-8"))
+
+    def test_now_md_matches_build_now_after_every_verdict(self):
+        cases = [(["--pass", "fine"], 0), (["--fail", "too short"], 1), (["--skip", "later"], 0),
+                 ([], 0), ([], 1)]
+        for layout in LAYOUTS:
+            for flags, code in cases:
+                with self.subTest(layout=layout, flags=flags, code=code):
+                    ws = self.workspace(layout)
+                    if not flags:
+                        put(os.path.join(ws, "_tools", "checks", "01_spec", "size.py"),
+                            script('print("why")', code))
+                    result = run_ws(["check", "01_spec", "alpha"] + flags, cwd=ws)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    self.assert_now_is_built(ws)
+                    if code == 1:
+                        self.assertIn("fix 01_spec/alpha", read(os.path.join(ws, "NOW.md")))
+
+    def test_now_md_folder_keeps_output_exactly(self):
+        for layout in LAYOUTS:
+            for flags in (["--pass", "fine"], ["--fail", "too short"], []):
+                with self.subTest(layout=layout, flags=flags):
+                    results = []
+                    for blocked in (False, True):
+                        ws = self.workspace(layout)
+                        put(os.path.join(ws, "_tools", "checks", "01_spec", "size.py"),
+                            script('print("spec ok")'))
+                        if blocked:
+                            os.makedirs(os.path.join(ws, "NOW.md"))
+                        r = run_ws(["check", "01_spec", "alpha"] + flags, cwd=ws)
+                        results.append((r.returncode, r.stdout, r.stderr))
+                        self.assertTrue(os.path.isfile(os.path.join(
+                            ws, "stages", "01_spec", "output", "alpha", "check.md")))
+                    self.assertEqual(results[0], results[1])
+
+    def test_refused_check_writes_no_now_md(self):
+        for layout in LAYOUTS:
+            ws = self.workspace(layout)
+            result = run_ws(["check", "01_spec", "alpha"], cwd=ws)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(os.path.exists(os.path.join(ws, "NOW.md")))
+
+    def test_now_md_is_written_under_the_lock(self):
+        ws = self.workspace("root")
+        held = []
+        real = paths.locked
+
+        @contextlib.contextmanager
+        def tracking(folder, required=False):
+            with real(folder, required):
+                held.append(folder)
+                yield
+                held.pop()
+
+        seen = []
+        with mock.patch.object(paths, "locked", tracking), \
+                mock.patch.object(brief, "write_now", side_effect=lambda w, now=None: seen.append(list(held))):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                code = check.run(ws, "01_spec", "alpha", "pass", "fine", DAY)
+        self.assertEqual(code, 0)
+        self.assertEqual(seen, [[ws]])
+
+
+if __name__ == "__main__":
+    unittest.main()

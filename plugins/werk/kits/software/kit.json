@@ -1,0 +1,148 @@
+{
+  "name": "software",
+  "run_word": "change",
+  "questions": [
+    "Which commands check this project? Name each one as you type it, such as the test command and the lint command.",
+    "Should the default branch be protected on GitHub, so every change needs a pull request?"
+  ],
+  "stages": [
+    {
+      "title": "Spec",
+      "job": "Write what the change does and how to tell it is done, as numbered acceptance criteria."
+    },
+    {
+      "title": "Plan",
+      "job": "Break the spec into ordered steps, each naming the files it touches."
+    },
+    {
+      "title": "Build",
+      "job": "Carry out the plan step by step on the feature branch, with a commit after each step."
+    },
+    {
+      "title": "Verify",
+      "job": "Run the project's checks and give evidence for every acceptance criterion."
+    },
+    {
+      "title": "Ship",
+      "job": "Open the pull request with the checks table and the review comment."
+    }
+  ],
+  "protected": [],
+  "rendered": [
+    "_review/"
+  ],
+  "review_artifact": "the pull request",
+  "review_stage": "05_ship",
+  "hard_rules": [
+    "Every change goes through a short branch and a pull request; never commit to the default branch.",
+    "Name the lane, small or full, in one line before you start; a small change skips the stages: [_shared/lanes.md](_shared/lanes.md)."
+  ],
+  "tools": [
+    {
+      "name": "git",
+      "probe": "command -v git",
+      "required": true,
+      "reason": "branches, commits and pull requests",
+      "install": {
+        "macos": "brew install git",
+        "linux": "sudo apt install git",
+        "windows": "winget install Git.Git"
+      }
+    },
+    {
+      "name": "python3",
+      "probe": "command -v python3",
+      "required": true,
+      "reason": "the Werk program runs on it",
+      "install": {
+        "macos": "brew install python",
+        "linux": "sudo apt install python3",
+        "windows": "winget install Python.Python.3"
+      }
+    },
+    {
+      "name": "gh",
+      "probe": "command -v gh",
+      "required": false,
+      "reason": "05_ship reads the pull request; without it a person checks",
+      "install": {
+        "macos": "brew install gh",
+        "linux": "sudo apt install gh",
+        "windows": "winget install GitHub.cli"
+      }
+    }
+  ],
+  "guard": [
+    {
+      "program": "git",
+      "subcommand": "push",
+      "value_options": [
+        "-C",
+        "-c",
+        "--git-dir",
+        "--work-tree",
+        "-o",
+        "--push-option",
+        "--repo",
+        "--receive-pack",
+        "--exec"
+      ],
+      "words": [
+        "--force",
+        "--force-with-lease",
+        "--force-if-includes"
+      ],
+      "prefixes": [
+        "--force-with-lease=",
+        "+"
+      ],
+      "letters": "f",
+      "what": "git push --force is refused",
+      "why": "a pushed branch is shared history",
+      "next": "git pull --rebase, then git push"
+    },
+    {
+      "program": "git",
+      "subcommand": "",
+      "value_options": [
+        "-C",
+        "-c",
+        "--git-dir",
+        "--work-tree",
+        "-m",
+        "-F",
+        "--message",
+        "--file"
+      ],
+      "words": [
+        "--no-verify"
+      ],
+      "prefixes": [],
+      "letters": "",
+      "what": "--no-verify is refused",
+      "why": "the hooks are the project's own checks",
+      "next": "fix what the hook reports, then run the command again without --no-verify"
+    },
+    {
+      "program": "git",
+      "subcommand": "commit",
+      "value_options": [
+        "-m",
+        "-F",
+        "-C",
+        "-c",
+        "-t",
+        "--author",
+        "--date",
+        "--git-dir",
+        "--work-tree"
+      ],
+      "words": [],
+      "prefixes": [],
+      "letters": "n",
+      "what": "git commit -n is refused",
+      "why": "-n skips the hooks, like --no-verify",
+      "next": "fix what the hook reports, then run the command again without --no-verify"
+    }
+  ]
+}
