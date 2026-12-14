@@ -1,6 +1,6 @@
 # Werk plugin
 
-Werk builds and runs agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work. Version 0.2.0 ships the blank and software kits.
+Werk builds and runs agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work. Version 0.3.0 ships the blank, software and design kits.
 
 Werk needs Claude Code. claude.ai refuses plugins that have a `bin/` folder.
 
@@ -13,7 +13,7 @@ claude plugin install werk@werk
 
 ## Using ws
 
-Inside a Claude Code session the plugin puts `ws` on the path; the launcher re-starts itself with `python3 -I`, so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 0.2.0.
+Inside a Claude Code session the plugin puts `ws` on the path; the launcher re-starts itself with `python3 -I`, so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 0.3.0.
 
 NOW.md is rebuilt by `ws brief`, `ws check` and `ws journal`.
 
@@ -27,6 +27,19 @@ The software kit gives a code repository five fixed stages: `01_spec`, `02_plan`
 - A check script exits 0 (pass), 1 (fail), 3 (partial pass) or 4 (a person decides).
 - A small change uses the small lane and leaves no run folder.
 - `_review/` in the workspace holds the review's short-lived files (the diff and the comment) and is ignored by git.
+
+## The design kit
+
+The design kit gives screens and their look five fixed stages: `01_brief`, `02_drafts`, `03_pick`, `04_build` and `05_review`. One run is one screen with its states.
+
+- It needs python3. The kit ships two scripts, `shot.py` and `sheet.py`, and `ws new` copies them into `_tools/`.
+- A Chrome-family browser is optional. Only `_tools/shot.py` starts it, with a fresh profile, and `ws` never does. Set `WERK_BROWSER` to a program to use that one. Set it and leave it empty to turn the browser off.
+- Without a browser, the person saves each screenshot as a file at a path the agent names, and the stage ends with a partial verdict.
+- `shot.py` shoots at 390 and 1280 wide. Under 500 pixels wide it shoots the page inside a frame of the asked size, because the browser lays a page out no narrower than 500.
+- A page whose server forbids frames ends like a missing browser: a screenshot the person saves, and a partial verdict.
+- A trial shot goes in `_scratch/`, which git ignores.
+- The design plugin is optional. The person types its install line; `/werk:tools` shows it. Werk never runs it.
+- A kit's `tools/` folder holds scripts for the workspace. It is not the `tools` key in `kit.json`.
 
 ## Removing Werk
 

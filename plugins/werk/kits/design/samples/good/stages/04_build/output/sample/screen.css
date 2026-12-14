@@ -1,0 +1,15 @@
+main {
+  display: grid;
+  gap: var(--space-m);
+  padding: var(--space-m);
+  font-family: var(--font-body);
+}
+form {
+  border: 1px solid var(--color-ink);
+  border-radius: var(--radius-card);
+  padding: var(--space-m);
+}
+section { display: none; }
+section:target, #default { display: block; }
+main:has(section:target) #default:not(:target) { display: none; }
+.marked input { border: 2px solid var(--color-ink); }

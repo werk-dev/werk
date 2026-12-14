@@ -205,6 +205,12 @@ def render(plan, kit, nested):
              for rel, data in files.items()}
     files["_tools/links.py"] = _vendor("links.py")
     files["_tools/index.py"] = _vendor("index.py")
+    for script in kitfile.tool_scripts(kit["name"]):
+        rel = "_tools/" + script
+        if rel in files:
+            raise ValueError("render would write %s twice" % rel)
+        with open(os.path.join(kitfile.folder(kit["name"]), "tools", script), "rb") as handle:
+            files[rel] = handle.read()
     files["_meta/workspace.json"] = config_json(plan["kit"], protected, True)
     return files
 

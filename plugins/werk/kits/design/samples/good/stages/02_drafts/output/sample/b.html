@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sign in, draft b</title>
+  <style>
+    :root {
+    --color-ink: #111111;
+    --color-paper: #ffffff;
+    --radius-card: 8px;
+    --space-m: 16px;
+    --font-body: system-ui, sans-serif;
+    }
+    body { margin: 0; font-family: var(--font-body); color: var(--color-ink); background: var(--color-paper); }
+    main { display: grid; gap: var(--space-m); padding: var(--space-m); }
+    form {
+      border: 1px solid var(--color-ink);
+      border-radius: var(--radius-card);
+      padding: var(--space-m);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Sign in to your notes</h1>
+    <form>
+      <label>Email <input type="email"></label>
+      <label>Password <input type="password"></label>
+      <button>Sign in</button>
+    </form>
+  </main>
+</body>
+</html>

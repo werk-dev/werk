@@ -9,10 +9,10 @@ from helpers import PLUGIN, ROOT, TmpCase, make_tmp, run_ws
 
 
 class CliTest(TmpCase):
-    def test_version_prints_0_2_0(self):
+    def test_version_prints_0_3_0(self):
         tmp = make_tmp()
         result = run_ws(["version"], cwd=tmp)
-        self.assertEqual(result.stdout, "0.2.0\n")
+        self.assertEqual(result.stdout, "0.3.0\n")
         self.assertEqual(result.returncode, 0)
 
     def test_unknown_command_exits_2(self):
@@ -35,7 +35,7 @@ class CliTest(TmpCase):
             self.assertEqual(main(["ws", "version"]), 0)
             self.assertEqual(main(["ws", "nope"]), 2)
             self.assertEqual(main(["ws", "help"]), 0)
-        self.assertIn("0.2.0", out.getvalue())
+        self.assertIn("0.3.0", out.getvalue())
         self.assertIn("Next: ws help", err.getvalue())
 
     def test_plan_nested_deep_is_a_message(self):
@@ -89,7 +89,7 @@ class CliTest(TmpCase):
                    PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", ""))
         result = subprocess.run([os.path.join(PLUGIN, "bin", "ws"), "version"], cwd=shadow, env=env,
                                 capture_output=True, text=True)
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "0.2.0\n", ""))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "0.3.0\n", ""))
         self.assertFalse(os.path.exists(marker))
 
     def test_end_to_end_under_an_accent_and_a_space(self):

@@ -46,7 +46,7 @@ class HookWrapperTest(TmpCase):
         ws, _, _ = make_workspace("root", protected=["footage"])
         env = {"PATH": os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")}
         r = subprocess.run([HOOK, "version"], cwd=ws, capture_output=True, text=True, env=env)
-        self.assertEqual((r.returncode, r.stdout), (0, "0.2.0\n"))
+        self.assertEqual((r.returncode, r.stdout), (0, "0.3.0\n"))
         payload = {"tool_name": "Write", "cwd": ws,
                    "tool_input": {"file_path": os.path.join(ws, "footage", "x")}}
         r = subprocess.run([HOOK, "guard"], cwd=ws, capture_output=True, text=True, env=env,

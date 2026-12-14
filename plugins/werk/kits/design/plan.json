@@ -1,0 +1,30 @@
+{
+  "kit": "design",
+  "name": "Design workspace",
+  "purpose": "Design one screen at a time: a brief, drafts, a pick by eye, a build from tokens and a review from screenshots.",
+  "stages": [
+    {
+      "title": "Brief",
+      "job": "Write what the screen is for, its states and its real content, and fill the token table with the person."
+    },
+    {
+      "title": "Drafts",
+      "job": "Make two or three drafts that differ in layout, each shot at two widths."
+    },
+    {
+      "title": "Pick",
+      "job": "Lay the drafts side by side on one sheet so the person picks one by eye."
+    },
+    {
+      "title": "Build",
+      "job": "Build the picked draft from the tokens only, with every state reachable."
+    },
+    {
+      "title": "Review",
+      "job": "Shoot every state at both widths and write what to fix."
+    }
+  ],
+  "protected": [],
+  "answers": [],
+  "existing_docs": []
+}

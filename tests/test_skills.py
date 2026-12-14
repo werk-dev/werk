@@ -270,3 +270,48 @@ class SkillsTest(TmpCase):
         block = re.search(r"```json\n(.*?)\n```", read("new"), re.S)
         self.assertIsNotNone(block)
         self.assertEqual(plan.validate_plan(json.loads(block.group(1))), [])
+
+    def test_new_chooses_design_for_screens(self):
+        steps = read("new").split("## Steps")[1].split("## The plan file")[0]
+        step = next(line for line in steps.splitlines() if line.startswith("4. "))
+        order = [
+            step.index("the one the person names"),
+            step.index("else `software` in a code repository"),
+            step.index("else `design` when the work is screens and their look"),
+            step.index("else `blank`"),
+        ]
+        self.assertEqual(order, sorted(order))
+
+    def test_new_lanes_only_for_software(self):
+        steps = read("new").split("## Steps")[1].split("## The plan file")[0]
+        step = next(line for line in steps.splitlines() if line.startswith("5. "))
+        self.assertIn("(software and design do)", step)
+        self.assertIn("Show them, with the two lanes for software,", step)
+
+    def test_tools_probe_exit_code_is_the_test(self):
+        steps = read("tools").split("## Steps")[1].split("## Reads")[0]
+        self.assertIn("A probe that exits 0 means the tool is there; it may print its path.", steps)
+        self.assertNotIn("prints a path and exits 0", steps)
+
+    def test_tools_refused_probe_is_unchecked(self):
+        steps = read("tools").split("## Steps")[1].split("## Reads")[0]
+        step = next(line for line in steps.splitlines() if line.startswith("2. "))
+        self.assertIn("If Claude Code refuses to run a probe because it reads a file outside this folder, do not retry "
+                      "it: that tool stays unchecked. Treat an optional one as missing and go on.", step)
+
+    def test_tools_shows_but_never_installs_a_plugin(self):
+        steps = read("tools").split("## Steps")[1].split("## Reads")[0]
+        lines = steps.splitlines()
+        rule = next(i for i, line in enumerate(lines) if "starts with `claude plugin` is a Claude Code plugin" in line)
+        ask = next(i for i, line in enumerate(lines) if "ask once: install it?" in line)
+        run = next(i for i, line in enumerate(lines) if "run the install line for it" in line)
+        self.assertLess(rule, ask)
+        self.assertLess(rule, run)
+        self.assertIn("show its install line for the person to type", lines[rule])
+        self.assertIn("never run it", lines[rule])
+
+    def test_plan_file_names_all_three_kits(self):
+        section = read("new").split("## The plan file")[1].split("## Reads")[0]
+        item = next(line for line in section.splitlines() if line.startswith("- `kit`"))
+        for kit in ("blank", "software", "design"):
+            self.assertIn('"%s"' % kit, item)

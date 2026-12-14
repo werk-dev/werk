@@ -21,6 +21,9 @@ GUARD_KEYS = GUARD_TEXT + tuple(GUARD_DEFAULTS)
 # The files ws new writes into _shared/ itself; a kit's shared file may not take one of these names.
 BUILT_IN_SHARED = ("preferences.md", "werk.md", "setup-answers.md")
 SHARED_NAME = r"[a-z0-9][a-z0-9-]*\.md"
+# A kit's tools/ scripts go into _tools/ beside the scripts ws new writes there itself.
+TOOL_NAME = r"[a-z0-9][a-z0-9-]*\.py"
+VENDOR_TOOLS = ("links.py", "index.py")
 
 
 def _text(value):
@@ -59,6 +62,16 @@ def shared_files(name):
     shared = os.path.join(folder(name), "shared")
     return sorted(os.path.basename(path) for path in glob.glob(os.path.join(glob.escape(shared), "*.md"))
                   if os.path.isfile(path))
+
+
+def tool_scripts(name):
+    # type: (str) -> list
+    """Every entry of the kit's tools/ folder, sorted, but hidden names and __pycache__; [] without one."""
+    try:
+        entries = os.listdir(os.path.join(folder(name), "tools"))
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    return sorted(entry for entry in entries if not entry.startswith(".") and entry != "__pycache__")
 
 
 def _object_problems(where, item, text_keys, known):
@@ -169,13 +182,16 @@ def _key_problems(data, name):
 
 def problems(data, name):
     # type: (object, str) -> list
-    """Every problem with a kit's kit.json and its shared file names, each in the failure shape."""
+    """Every problem with a kit's kit.json, its shared file names and its tool scripts, each in the
+    failure shape."""
     nxt = "fix kits/%s/kit.json" % name
     if not isinstance(data, dict):
         return [paths.fail("kits/%s/kit.json is not usable" % name, "it is not a JSON object", nxt)]
     found = [paths.fail(what, why, nxt) for what, why in _key_problems(data, name)]
     return found + [paths.fail(what, why, "rename kits/%s/shared/%s" % (name, file_name))
-                    for file_name, what, why in _shared_problems(name)]
+                    for file_name, what, why in _shared_problems(name)] + [
+        paths.fail(what, why, "rename kits/%s/tools/%s" % (name, entry))
+        for entry, what, why in _tool_script_problems(name)]
 
 
 def _shared_problems(name):
@@ -189,6 +205,23 @@ def _shared_problems(name):
         elif file_name in BUILT_IN_SHARED:
             found.append((file_name, "The shared file %s would replace the workspace's own" % file_name,
                           "ws new writes %s into _shared/ itself" % ", ".join(BUILT_IN_SHARED)))
+    return found
+
+
+def _tool_script_problems(name):
+    # type: (str) -> list
+    """(entry, what, why) for each entry of tools/ that ws new cannot copy into _tools/."""
+    found = []
+    tools = os.path.join(folder(name), "tools")
+    for entry in tool_scripts(name):
+        if not os.path.isfile(os.path.join(tools, entry)):
+            found.append((entry, "The tool script %r is not a file" % entry, "tools/ holds only scripts"))
+        elif not re.fullmatch(TOOL_NAME, entry):
+            found.append((entry, "The tool script %r has a name Werk cannot copy" % entry,
+                          "a tool script name is lower-case letters, digits and dashes, then .py"))
+        elif entry in VENDOR_TOOLS:
+            found.append((entry, "The tool script %s would replace one Werk writes itself" % entry,
+                          "ws new writes %s into _tools/ itself" % " and ".join(VENDOR_TOOLS)))
     return found
 
 

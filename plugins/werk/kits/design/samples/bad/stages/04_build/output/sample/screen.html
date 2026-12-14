@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sign in</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="screen.css">
+</head>
+<body>
+  <main>
+    <section id="default">
+      <h1>Sign in to your notes</h1>
+      <form>
+        <label>Email <input type="email"></label>
+        <label>Password <input type="password"></label>
+        <button>Sign in</button>
+      </form>
+    </section>
+    <section id="empty">
+      <h1>Sign in to your notes</h1>
+      <form>
+        <label class="marked">Email <input type="email"></label>
+        <label>Password <input type="password"></label>
+        <p class="note">Enter your email to sign in.</p>
+        <button>Sign in</button>
+      </form>
+    </section>
+    <section id="error">
+      <h1>Sign in to your notes</h1>
+      <form>
+        <label>Email <input type="email"></label>
+        <label>Password <input type="password"></label>
+        <p class="note">That password does not match this email.</p>
+        <button>Sign in</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,7 @@
+:root {
+  --color-ink: #111111;
+  --color-paper: #ffffff;
+  --radius-card: 8px;
+  --space-m: 16px;
+  --font-body: system-ui, sans-serif;
+}

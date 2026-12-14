@@ -5,7 +5,10 @@ import os
 import shutil
 from unittest import mock
 
-from helpers import LAYOUTS, TmpCase, make_tmp, run_ws
+import contextlib
+import io
+
+from helpers import LAYOUTS, TmpCase, make_kits, make_tmp, run_ws
 
 from werk import doctor, paths
 
@@ -521,6 +524,57 @@ class DoctorTest(TmpCase):
         with mock.patch.object(paths, "load_kit", side_effect=PermissionError(13, "Permission denied")):
             text = self.has(fresh("root")[0], "stops work", "kits/blank/kit.json")
         self.assertIn("cannot be read", text)
+
+    # --- kit scripts -------------------------------------------------------
+
+    def kit_script_ws(self, layout):
+        """A fresh workspace switched to a fixture software kit that ships tools/shot.py.
+        Returns (workspace, the KITS_DIR patch)."""
+        ws, _ = fresh(layout)
+        path = os.path.join(ws, "_meta", "workspace.json")
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        put(path, json.dumps(dict(config, kit="software")))
+        kits = make_kits(tool_scripts={"shot.py": "print('shot')\n"})
+        shutil.copy(os.path.join(kits, "software", "tools", "shot.py"), os.path.join(ws, "_tools", "shot.py"))
+        return ws, mock.patch.object(paths, "KITS_DIR", kits)
+
+    def report(self, ws):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            doctor.run(ws)
+        return out.getvalue().splitlines()
+
+    def test_missing_kit_script_weakens_with_fix(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, kits = self.kit_script_ws(layout)
+                with kits:
+                    self.assertEqual(self.report(ws)[0], "Healthy.")
+                    os.remove(os.path.join(ws, "_tools", "shot.py"))
+                    text = self.has(ws, "weakens it", "_tools/shot.py is missing")
+                    self.assertIn("cp -n ", text)
+                    self.assertEqual(self.run_fix(text, ws).returncode, 0)
+                    self.lacks(ws, "_tools/shot.py")
+                    self.assertTrue(os.path.isfile(os.path.join(ws, "_tools", "shot.py")))
+                    self.assertEqual(self.report(ws)[0], "Healthy.")
+
+    def test_changed_kit_script_is_information_only(self):
+        ws, kits = self.kit_script_ws("root")
+        put(os.path.join(ws, "_tools", "shot.py"), "print('mine')\n")
+        with kits:
+            text = self.has(ws, "not enabled", "_tools/shot.py differs from the plugin's copy")
+            self.assertIn("mv -n ", text)
+            self.assertEqual(self.report(ws)[0], "Healthy.")
+            self.assertEqual(self.run_fix(text, ws).returncode, 0)
+            self.lacks(ws, "_tools/shot.py")
+            self.assertTrue(os.path.isfile(os.path.join(ws, "_tools", "shot.py.old")))
+
+    def test_kit_script_check_quiet_for_blank(self):
+        ws, _ = fresh("root")
+        self.assertEqual(doctor._kit_scripts(ws, {"kit": "blank"}), [])
+        self.assertEqual(doctor._kit_scripts(ws, {"kit": "media"}), [])
+        self.assertEqual(self.report(ws)[0], "Healthy.")
 
     # --- not enabled -------------------------------------------------------
 

@@ -28,6 +28,13 @@ SOFTWARE_PLAN = {
 }
 
 
+# The keys of render for the installed software kit on main before kits shipped tool scripts.
+SOFTWARE_FILES_ROOT = [".gitignore", "AGENTS.md", "CLAUDE.md", "CONTEXT.md", "_meta/workspace.json", "_shared/checks.md", "_shared/lanes.md", "_shared/preferences.md", "_shared/review.md", "_shared/setup-answers.md", "_shared/werk.md", "_tools/index.py", "_tools/links.py",
+                       "stages/01_spec/CONTEXT.md", "stages/02_plan/CONTEXT.md", "stages/03_build/CONTEXT.md", "stages/04_verify/CONTEXT.md", "stages/05_ship/CONTEXT.md"]
+SOFTWARE_FILES_NESTED = sorted(set(SOFTWARE_FILES_ROOT) - {".gitignore", "CLAUDE.md"})
+SCRIPT = "print('{{name}} stays')\n"
+
+
 def blank_plan():
     with open(os.path.join(PLUGIN, "kits", "blank", "plan.json"), encoding="utf-8") as handle:
         return json.load(handle)
@@ -224,6 +231,63 @@ class KitRenderTest(TmpCase):
                 self.assertEqual(code, 0, out)
                 ws = os.path.join(folder, "werk") if layout == "nested" else folder
                 self.assertTrue(os.path.isfile(os.path.join(ws, "_shared", "review.md")))
+                links = subprocess.run([sys.executable, "-I", os.path.join(ws, "_tools", "links.py"), ws],
+                                       capture_output=True, text=True)
+                self.assertEqual(links.returncode, 0, links.stdout + links.stderr)
+
+
+    def test_software_render_file_list_unchanged(self):
+        for layout, expected in (("root", SOFTWARE_FILES_ROOT), ("nested", SOFTWARE_FILES_NESTED)):
+            with self.subTest(layout=layout):
+                files = scaffold.render(SOFTWARE_PLAN, kitfile.load("software"), layout == "nested")
+                self.assertEqual(sorted(files), expected)
+
+    def test_kit_scripts_copied_byte_for_byte(self):
+        kits = fixture_kits(tool_scripts={"shot.py": SCRIPT, "contact-sheet.py": "# sheet\n"})
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                folder = new_folder(layout)
+                code, out = ws_new(kits, SOFTWARE_PLAN, folder)
+                self.assertEqual(code, 0, out)
+                ws = os.path.join(folder, "werk") if layout == "nested" else folder
+                for name in ("shot.py", "contact-sheet.py"):
+                    with open(os.path.join(ws, "_tools", name), "rb") as copy, \
+                            open(os.path.join(kits, "software", "tools", name), "rb") as original:
+                        self.assertEqual(copy.read(), original.read())
+
+    def test_dry_run_lists_kit_scripts(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                folder = new_folder(layout)
+                code, out = ws_new(fixture_kits(tool_scripts={"shot.py": SCRIPT}), SOFTWARE_PLAN, folder,
+                                   dry_run=True)
+                self.assertEqual(code, 0, out)
+                self.assertIn("  %s_tools/shot.py\n" % ("werk/" if layout == "nested" else ""), out)
+                self.assertEqual(os.listdir(folder), [".git"] if layout == "nested" else [])
+
+    def test_kit_with_bad_script_name_refused_before_writing(self):
+        for layout in LAYOUTS:
+            for bad in ("links.py", "Shot.py", "notes.txt", "lib"):
+                with self.subTest(layout=layout, name=bad):
+                    folder = new_folder(layout)
+                    before = tree(folder)
+                    if bad == "lib":
+                        kits = fixture_kits()
+                        os.makedirs(os.path.join(kits, "software", "tools", "lib"))
+                    else:
+                        kits = fixture_kits(tool_scripts={bad: "x\n"})
+                    code, out = ws_new(kits, SOFTWARE_PLAN, folder)
+                    self.assertEqual(code, 2, out)
+                    self.assertIn("rename kits/software/tools/%s" % bad, out)
+                    self.assertEqual(tree(folder), before)
+
+    def test_links_pass_with_kit_scripts(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                folder = new_folder(layout)
+                code, out = ws_new(fixture_kits(tool_scripts={"shot.py": SCRIPT}), SOFTWARE_PLAN, folder)
+                self.assertEqual(code, 0, out)
+                ws = os.path.join(folder, "werk") if layout == "nested" else folder
                 links = subprocess.run([sys.executable, "-I", os.path.join(ws, "_tools", "links.py"), ws],
                                        capture_output=True, text=True)
                 self.assertEqual(links.returncode, 0, links.stdout + links.stderr)

@@ -191,33 +191,50 @@ def _free_name(path):
     return candidate
 
 
-def _copied_scripts(ws):
-    """Each repair is no-clobber: cp -n and mv -n never replace what is at the target or at the
+def _script_copy(ws, name, plugin_copy, differs):
+    """The finding for _tools/<name> against plugin_copy, or None; a differing copy is tagged differs.
+    Each repair is no-clobber: cp -n and mv -n never replace what is at the target or at the
     backup name, also when it appears after doctor printed the fix."""
-    problems = []
-    for name in COPIED:
-        rel = "_tools/" + name
-        copy = os.path.join(ws, "_tools", name)
-        plugin_copy = os.path.join(VENDOR, name)
-        copy_in = paths.command(["cp", "-n", plugin_copy, copy])
+    rel = "_tools/" + name
+    copy = os.path.join(ws, "_tools", name)
+    copy_in = paths.command(["cp", "-n", plugin_copy, copy])
 
-        def move_aside(what):
-            backup = _free_name(copy + ".old")
-            return _fix("%s %s" % (rel, what), "%s && %s" % (paths.command(["mv", "-n", copy, backup]), copy_in))
+    def move_aside(what):
+        backup = _free_name(copy + ".old")
+        return _fix("%s %s" % (rel, what), "%s && %s" % (paths.command(["mv", "-n", copy, backup]), copy_in))
 
-        if os.path.islink(copy):
-            problems.append((WEAKENS, move_aside("is a link")))
-            continue
-        if os.path.lexists(copy) and not os.path.isfile(copy):
-            problems.append((WEAKENS, move_aside("is not a file")))
-            continue
-        data, original = instruction.read_bytes(copy), instruction.read_bytes(plugin_copy)
-        if data is None:
-            problems.append((WEAKENS, _fix("%s is missing" % rel, "%s && %s" % (
-                paths.command(["mkdir", "-p", os.path.dirname(copy)]), copy_in))))
-        elif data != original:
-            problems.append((WEAKENS, move_aside("differs from the plugin's copy")))
-    return problems
+    if os.path.islink(copy):
+        return WEAKENS, move_aside("is a link")
+    if os.path.lexists(copy) and not os.path.isfile(copy):
+        return WEAKENS, move_aside("is not a file")
+    data, original = instruction.read_bytes(copy), instruction.read_bytes(plugin_copy)
+    if data is None:
+        return WEAKENS, _fix("%s is missing" % rel, "%s && %s" % (
+            paths.command(["mkdir", "-p", os.path.dirname(copy)]), copy_in))
+    if data != original:
+        return differs, move_aside("differs from the plugin's copy")
+    return None
+
+
+def _copied_scripts(ws):
+    found = [_script_copy(ws, name, os.path.join(VENDOR, name), WEAKENS) for name in COPIED]
+    return [finding for finding in found if finding]
+
+
+def _kit_scripts(ws, config):
+    """The installed kit's tools/ scripts against their _tools/ copies. A changed copy still runs, so
+    it is information only. A kit not installed or broken is _tools' finding, not this one's."""
+    name = str(config.get("kit", "blank"))
+    if name not in paths.kits():
+        return []
+    try:
+        kitfile.load(name)
+    except (paths.KitError, OSError):
+        return []
+    tools = os.path.join(kitfile.folder(name), "tools")
+    found = [_script_copy(ws, script, os.path.join(tools, script), NOT_ENABLED)
+             for script in kitfile.tool_scripts(name)]
+    return [finding for finding in found if finding]
 
 
 def _root_context(ws):
@@ -381,7 +398,8 @@ def findings(ws):
         checks += [("link", lambda: _links(ws, config)), ("verdict", lambda: _verdicts(ws)),
                    ("stage order", lambda: _order(ws)), ("guard", lambda: _guard(ws)),
                    ("run folder", lambda: _loose_files(ws, config)),
-                   ("version", lambda: _created_with(config)), ("kit tool", lambda: _tools(ws, config))]
+                   ("version", lambda: _created_with(config)), ("kit tool", lambda: _tools(ws, config)),
+                   ("kit scripts", lambda: _kit_scripts(ws, config))]
     for name, check in checks:
         found += _guarded(ws, name, check)
     return sorted(found, key=lambda item: TAGS.index(item[0]))

@@ -61,6 +61,43 @@ class FixtureKitTest(TmpCase):
             self.assertEqual(kitfile.shared_files("blank"), [])
             self.assertEqual(kitfile.folder("software"), os.path.join(paths.KITS_DIR, "software"))
 
+    def test_tool_script_name_table(self):
+        names = ("shot.py", "contact-sheet.py", "links.py", "index.py", "shot.sh", "notes.txt",
+                 "-x.py", ".DS_Store")
+        kits = make_kits(tool_scripts={name: "x\n" for name in names})
+        tools = os.path.join(kits, "software", "tools")
+        os.makedirs(os.path.join(tools, "lib"))
+        os.makedirs(os.path.join(tools, "__pycache__"))
+        with mock.patch.object(paths, "KITS_DIR", kits):
+            found = kitfile.problems(paths.load_kit("software"), "software")
+        expected = {"links.py": "would replace one Werk writes itself",
+                    "index.py": "would replace one Werk writes itself",
+                    "shot.sh": "has a name Werk cannot copy",
+                    "notes.txt": "has a name Werk cannot copy", "-x.py": "has a name Werk cannot copy",
+                    "lib": "is not a file"}
+        self.assertEqual(len(found), len(expected), found)
+        for entry, words in expected.items():
+            with self.subTest(entry=entry):
+                mine = [text for text in found if text.endswith("Next: rename kits/software/tools/%s" % entry)]
+                self.assertEqual(len(mine), 1, found)
+                self.assertIn(words, mine[0])
+        for good in ("shot.py", "contact-sheet.py", ".DS_Store", "__pycache__"):
+            self.assertFalse([text for text in found if text.endswith("/tools/" + good)], found)
+        # Shot.py in a kit of its own: on a case-insensitive file system it would be shot.py.
+        with mock.patch.object(paths, "KITS_DIR", make_kits(tool_scripts={"Shot.py": "x\n"})):
+            found = kitfile.problems(paths.load_kit("software"), "software")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("has a name Werk cannot copy", found[0])
+        self.assertTrue(found[0].endswith("Next: rename kits/software/tools/Shot.py"), found[0])
+
+    def test_tool_scripts_sorted_and_empty_without_folder(self):
+        kits = make_kits(tool_scripts={"shot.py": "a\n", "contact-sheet.py": "b\n", ".hidden": "c\n"})
+        with mock.patch.object(paths, "KITS_DIR", kits):
+            self.assertEqual(kitfile.tool_scripts("software"), ["contact-sheet.py", "shot.py"])
+            self.assertEqual(kitfile.tool_scripts("blank"), [])
+        self.assertEqual(kitfile.TOOL_NAME, r"[a-z0-9][a-z0-9-]*\.py")
+        self.assertEqual(kitfile.VENDOR_TOOLS, ("links.py", "index.py"))
+
     def test_unknown_key_refused(self):
         self.refused('"stage"', stages=None, stage=SOFTWARE_KIT["stages"], review_stage="")
 
