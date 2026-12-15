@@ -18,4 +18,4 @@ Werk takes the method: a workspace of numbered stages, each with its own context
 
 MIT license.
 
-Werk takes ideas for the later video kit.
+Werk takes two ideas and no code: check the loudness of a video after it is rendered, and review a contact sheet before the work goes on. The scripts of the video and photo kits are Werk's own.

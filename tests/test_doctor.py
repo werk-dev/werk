@@ -652,3 +652,21 @@ class DoctorTest(TmpCase):
                 ws, root = fresh(layout)
                 put(os.path.join(ws, "vault", "a.md"), "[a](gone.md)\n")
                 self.lacks(ws, "gone.md")
+
+    def test_doctor_healthy_with_linked_protected_folder(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, root = fresh(layout)
+                config_path = os.path.join(ws, "_meta", "workspace.json")
+                with open(config_path, encoding="utf-8") as handle:
+                    config = json.load(handle)
+                config["protected"] = ["footage"]
+                with open(config_path, "w", encoding="utf-8") as handle:
+                    json.dump(config, handle, indent=2)
+                    handle.write("\n")
+                outside = os.path.join(os.path.dirname(root), "outside clips")
+                put(os.path.join(outside, "notes.md"), "[a](gone.md)\n")
+                os.symlink(outside, os.path.join(ws, "footage"))
+                result = self.doctor(ws)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.stdout.splitlines()[0], "Healthy.", result.stdout)

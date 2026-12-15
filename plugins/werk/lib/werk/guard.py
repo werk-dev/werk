@@ -43,14 +43,68 @@ def _inside(full, folder):
     return full == folder or full.startswith(folder if folder.endswith(os.sep) else folder + os.sep)
 
 
+def _ancestors(path):
+    # type: (str) -> list
+    """path and every folder above it, nearest first."""
+    found = [path]
+    while os.path.dirname(found[-1]) != found[-1]:
+        found.append(os.path.dirname(found[-1]))
+    return found
+
+
+def _same(one, other):
+    # type: (str, str) -> bool
+    try:
+        return os.path.samefile(one, other)
+    except (OSError, ValueError):
+        return False
+
+
+def _within(full, folder):
+    # type: (str, str) -> bool
+    """full is folder or below it: by spelling, or by file identity for the part of full that
+    exists (a volume that ignores case reaches one folder by several spellings)."""
+    if _inside(full, folder):
+        return True
+    if not os.path.isdir(folder):
+        return False
+    return any(_same(up, folder) for up in _ancestors(full) if os.path.exists(up))
+
+
+def _respell(full, ws):
+    # type: (str, str) -> str
+    """full with its workspace part spelled as ws, when an existing folder above full is the
+    workspace by identity; else full unchanged."""
+    if _inside(full, ws):
+        return full
+    for up in _ancestors(full):
+        if os.path.exists(up) and _same(up, ws):
+            return os.path.join(ws, os.path.relpath(full, up))
+    return full
+
+
+def _protected_refusal(ws, config, full):
+    # type: (str, dict, str) -> Optional[str]
+    for entry in config.get("protected", []):
+        name = str(entry).strip("/")
+        if name and _within(full, os.path.realpath(os.path.join(ws, name))):
+            return _refuse("%s/ is protected" % name, "it is on the protected list of this workspace",
+                           "write somewhere else, or ask the owner to change _meta/workspace.json")
+    return None
+
+
 def check_path(ws, config, full):
     # type: (str, dict, str) -> Optional[str]
     """full is a real path inside the workspace ws (a real path). Returns a refusal reason or None."""
-    for entry in config.get("protected", []):
-        name = str(entry).strip("/")
-        if name and _inside(full, os.path.realpath(os.path.join(ws, name))):
-            return _refuse("%s/ is protected" % name, "it is on the protected list of this workspace",
-                           "write somewhere else, or ask the owner to change _meta/workspace.json")
+    reason = _protected_refusal(ws, config, full)
+    if reason:
+        return reason
+    if config.get("run_folders", True):
+        # a passed run folder reached by another spelling of the same folder
+        locked = [found for found in _passed_runs(ws, ws)
+                  if _within(full, runs.run_folder(ws, *found)) and not _inside(full, runs.run_folder(ws, *found))]
+        if locked:
+            return _passed_refusal(locked)
     parts = os.path.relpath(full, ws).split(os.sep)
     if parts[0] == "_archive" and os.path.isfile(full):
         return _refuse("_archive files are not edited", "the archive is a record",
@@ -76,6 +130,18 @@ def check_path(ws, config, full):
     else:
         found = _passed_runs(ws, full)
     return _passed_refusal(found)
+
+
+def linked_refusal(ws, config, full):
+    # type: (str, dict, str) -> Optional[str]
+    """full is a real path outside the workspace ws. Refused, as check_path refuses it, when it
+    is inside the real path of a protected entry that links outside the workspace."""
+    for entry in config.get("protected", []):
+        name = str(entry).strip("/")
+        target = os.path.realpath(os.path.join(ws, name))
+        if name and not _inside(target, ws) and _within(full, target):
+            return check_path(ws, config, full)
+    return None
 
 
 def _passed_refusal(found):
@@ -224,6 +290,51 @@ def _command_refusal(config, cmd):
     return None
 
 
+def _target_refusal(ws, config, path):
+    # type: (str, dict, str) -> Optional[str]
+    """Judge a write target twice: by its fully resolved path, and by its parent folder resolved
+    with its last name kept (rm of a link stored in a protected folder removes that entry)."""
+    full = os.path.realpath(path)
+    name = os.path.basename(path)
+    judged = [full]
+    if name not in ("", ".", ".."):  # "..", like "footage/", names no entry of its own
+        judged.append(os.path.join(os.path.realpath(os.path.dirname(path)), name))
+    for candidate in judged:
+        candidate = _respell(candidate, ws)
+        if _inside(candidate, ws) and candidate != ws:
+            reason = check_path(ws, config, candidate)
+        elif _inside(ws, candidate) and config.get("run_folders", True):
+            # the workspace root or a folder above it: refused when it holds a passed run
+            reason = _passed_refusal(_passed_runs(ws, candidate))
+        else:
+            reason = linked_refusal(ws, config, candidate)
+        if reason:
+            return reason
+    return None
+
+
+def _removal_refusal(ws, config, path):
+    # type: (str, dict, str) -> Optional[str]
+    """rm with a recursive flag on path: refused when path, by identity, is the workspace entry of
+    a protected folder (a real folder or a link) or a folder above it."""
+    full = os.path.realpath(path)
+    name = os.path.basename(path)
+    judged = [full]
+    if name not in ("", ".", ".."):
+        judged.append(os.path.join(os.path.realpath(os.path.dirname(path)), name))
+    for entry in config.get("protected", []):
+        entry_name = str(entry).strip("/")
+        place = os.path.join(ws, entry_name)
+        if not entry_name or not os.path.lexists(place):
+            continue
+        ups = _ancestors(place)
+        for candidate in judged:
+            if any(up == candidate or (os.path.exists(up) and _same(up, candidate)) for up in ups):
+                return _refuse("%s/ is protected" % entry_name, "it is on the protected list of this workspace",
+                               "write somewhere else, or ask the owner to change _meta/workspace.json")
+    return None
+
+
 def decide(payload):
     # type: (dict) -> Optional[str]
     """The refusal reason for a PreToolUse payload, or None."""
@@ -243,19 +354,19 @@ def decide(payload):
         targets += shell.bash_targets(tool_input.get("command") or "", cwd)
     for target, base in targets:
         try:
-            full = os.path.realpath(os.path.join(base, os.path.expanduser(target)))
-            if _inside(full, ws) and full != ws:
-                reason = check_path(ws, config, full)
-            elif _inside(ws, full) and config.get("run_folders", True):
-                # the workspace root or a folder above it: refused when it holds a passed run
-                reason = _passed_refusal(_passed_runs(ws, full))
-            else:
-                continue
+            reason = _target_refusal(ws, config, os.path.join(base, os.path.expanduser(target)))
         except (OSError, ValueError):
             continue
         if reason:
             return reason
     if tool == "Bash":
+        for target, base in shell.recursive_removals(tool_input.get("command") or "", cwd):
+            try:
+                reason = _removal_refusal(ws, config, os.path.join(base, os.path.expanduser(target)))
+            except (OSError, ValueError):
+                continue
+            if reason:
+                return reason
         return _command_refusal(config, tool_input.get("command") or "")
     return None
 

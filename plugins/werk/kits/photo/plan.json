@@ -1,0 +1,30 @@
+{
+  "kit": "photo",
+  "name": "Photo workspace",
+  "purpose": "Take one shoot at a time: a brief, a manifest of the originals, a contact sheet where the person names the picks, an edit per pick and exports checked against a row.",
+  "stages": [
+    {
+      "title": "Brief",
+      "job": "Name the shoot's folder, the picks wanted and the export row."
+    },
+    {
+      "title": "Ingest",
+      "job": "Write a manifest of the originals with hashes; copy nothing."
+    },
+    {
+      "title": "Cull",
+      "job": "Lay the shoot out on a contact sheet; the person names the picks."
+    },
+    {
+      "title": "Edit",
+      "job": "Per pick: as shot, a crop or rotation, or an edited file."
+    },
+    {
+      "title": "Export",
+      "job": "Export the picks as the next version; check size, type and tags."
+    }
+  ],
+  "protected": [],
+  "answers": [],
+  "existing_docs": []
+}

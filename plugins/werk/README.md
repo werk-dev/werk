@@ -1,6 +1,6 @@
 # Werk plugin
 
-Werk builds and runs agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work. Version 0.3.0 ships the blank, software and design kits.
+Werk builds and runs agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work. Version 0.4.0 ships the blank, software, design, video and photo kits.
 
 Werk needs Claude Code. claude.ai refuses plugins that have a `bin/` folder.
 
@@ -13,7 +13,7 @@ claude plugin install werk@werk
 
 ## Using ws
 
-Inside a Claude Code session the plugin puts `ws` on the path; the launcher re-starts itself with `python3 -I`, so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 0.3.0.
+Inside a Claude Code session the plugin puts `ws` on the path; the launcher re-starts itself with `python3 -I`, so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 0.4.0.
 
 NOW.md is rebuilt by `ws brief`, `ws check` and `ws journal`.
 
@@ -41,6 +41,67 @@ The design kit gives screens and their look five fixed stages: `01_brief`, `02_d
 - The design plugin is optional. The person types its install line; `/werk:tools` shows it. Werk never runs it.
 - A kit's `tools/` folder holds scripts for the workspace. It is not the `tools` key in `kit.json`.
 
+## The media kits
+
+The video kit and the photo kit are the media kits. Each has five fixed stages and its own scripts, which `ws new` copies into `_tools/`. `ws` itself never starts ffmpeg, ffprobe or exiftool; only the kit's scripts do, by argument list and never through a shell.
+
+- The video kit has `01_brief`, `02_script`, `03_storyboard`, `04_assemble` and `05_render`. One run is one video. It needs python3, ffmpeg and ffprobe.
+- The photo kit has `01_brief`, `02_ingest`, `03_cull`, `04_edit` and `05_export`. One run is one shoot. It needs python3, ffmpeg and exiftool.
+- A missing program is a failure with a line that says what to install, never a pass. `/werk:tools` shows the install line.
+- The video kit has `clips.py`, `frames.py`, `contact.py` and `render.py`. `clips.py` is a survey of the linked footage, a strip and a table row per clip. The agent reads it before it chooses shots.
+- The photo kit has `ingest.py`, `thumbs.py`, `contact.py` and `export.py`. `contact.py` is the same file in both kits.
+- The person decides at the contact sheet: the storyboard for video, the cull for photo. The check for that stage waits for the person's words.
+- A script runs only inside a workspace, writes only inside it, never over a file, and keeps trial files in `_scratch/`. It refuses a stage run whose check has passed.
+- Checks measure the content: frame count, size, fps, loudness, true peak, a clean decode, file type and tags. A file that only exists does not pass.
+
+### The linked originals
+
+The originals stay where they are. After `ws new`, the agent links the folder: `footage` for video, `originals` for photo. The folder is on the protected list, so the guard refuses a write there. The scripts only read it.
+
+- A link is protected where it points: a write to a path through the link is refused.
+- Do not link the workspace or a folder above it. The guard would then refuse every write. `01_brief` fails such a link.
+- If the drive that holds the originals is not connected, the link is broken. The scripts and `01_brief` say so in one line.
+- The guard reads redirects, `tee`, `touch`, `rm`, `cp`, `mv`, Write and Edit. It cannot see the output path of `ffmpeg`, so `ffmpeg -y` typed by hand into the originals is not stopped.
+- There is no guard rule for `-y`. A rule judges the words after the first word that is not an option, and ffmpeg takes `-y` first. The hard rule, the scripts (always `-n`) and this page cover it.
+- `mv footage/x elsewhere` is not seen: the guard reads only where `mv` writes to.
+- A person who prefers to copy the files into `footage/` or `originals/` does it themselves. The guard stops the agent from writing there.
+
+### Versions
+
+Every render, draft and export is a new file with the next number: `<name>-v1.mp4`, `<name>-v2.mp4`, and for photo `<id>-v1.jpg`. A script never writes over a file. It claims the file, then a small record, and makes both read only. `v10` comes after `v9`.
+
+- The record of a video holds the file, its sha256, the sha256 of `shots.md`, the frames, the size, the fps and the sound. A changed `shots.md` fails the old draft or render in the 04 and 05 checks until `render.py` makes the next version.
+- An export record names the `edits.md` and the source file each picture was made from. A changed edit fails the old export.
+- A check judges the newest record and names it. It fails when a file is missing or has changed.
+- A correction after a pass is `ws check <stage> <run> --reopen '<words>'`, then the next version. The reopen prints one line that points to `/werk:learn`, in every kit.
+- Photo thumbnails are named by id and the first 12 characters of the original's sha256, so a changed original shows as a new thumbnail.
+- The media kits' `01_brief` applies `_shared/preferences.md` first, so a preference is not asked twice.
+
+### What git keeps
+
+Each kit ignores its linked folder, the folders in its `rendered` list, and, as every kit does, `NOW.md` and `_meta/journal/` (`ws brief` writes `NOW.md` again). Everything else is committed, including the records, which are what git keeps of each version.
+
+- Video: `footage`, `renders/` and `_scratch/` are ignored. A fresh checkout has the briefs, scripts, `shots.md`, the storyboard frames, the contact sheets and the records, not the drafts, renders or footage surveys. To make a render again:
+  1. Link the clips again: `ln -s "<folder>" footage`.
+  2. The stage passed, so it is locked: `ws check 05_render <run> --reopen '<words>'` (`04_assemble` for a draft).
+  3. Run `python3 -I _tools/render.py full <run>` (`draft` for a draft). It writes the next version, v2 after v1.
+  4. Run `ws check 05_render <run>`.
+
+  `clips.py` makes a survey again with no reopen.
+- Photo: `originals`, `renders/`, `exports/`, `edited/` and `_scratch/` are ignored. A fresh checkout has the briefs, the manifest, the picks, `edits.md`, the contact sheet files and the records, not the thumbnails, the exports or the edited files. To make them again:
+  1. Link the photos again: `ln -s "<folder>" originals`.
+  2. The person puts each edited file back in `edited/<run>/`. Werk keeps no copy, so keep one somewhere else.
+  3. Thumbnails: `ws check 03_cull <run> --reopen '<words>'`, move `sheet.tsv` and `sheet.html` of the run to `_archive/03_cull/<run>-<n>/`, run `thumbs.py` and `contact.py`, and pass the cull again with the person's words.
+  4. Exports: `ws check 05_export <run> --reopen '<words>'`, run `python3 -I _tools/export.py <run>` (the next version), then `ws check 05_export <run>`.
+
+### RAW and HEIC
+
+Werk assumes ffmpeg reads neither. For a RAW or HEIC original, `thumbs.py` takes the preview inside the file with exiftool. A file with no preview shows as "no preview". Such a pick is exported only from an edited file: the person exports it from their own editor first. Werk has no RAW developer.
+
+### What is not added
+
+Voice, music, captions, transcription, scene detection, a timeline editor, colour grading, a RAW developer, cloud rendering, uploads, a watch folder, face or object recognition, and presets named after a brand. Sound is silent or one file the brief names.
+
 ## Removing Werk
 
 Uninstall the plugin in Claude Code, then delete the block between `<!-- werk:start -->` and `<!-- werk:end -->` in your instruction file and the `# werk:start` block in .gitignore. The workspace folders are plain files and stay.
@@ -65,6 +126,7 @@ The guard reads Write, Edit and plain shell commands: redirects, and the command
 - process substitution
 - aliases, functions, `eval`
 - a session whose working folder is outside the workspace
+- an ffmpeg output path, and `mv` of a file out of a linked folder (the guard reads only where `mv` writes to)
 - moving a file out of a passed run (the guard reads only the destination of mv)
 
 A kit's guard rules (the software kit's refusals of `git push --force` and `--no-verify`) read the same plain shell commands. They cannot see:

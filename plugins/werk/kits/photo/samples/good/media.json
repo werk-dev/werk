@@ -1,0 +1,59 @@
+{
+  "link": "originals",
+  "files": {
+    "harbour/a.jpg": {
+      "kind": "jpg",
+      "width": 6000,
+      "height": 4000,
+      "tags": {
+        "Artist": "The owner"
+      }
+    },
+    "harbour/b.jpg": {
+      "kind": "jpg",
+      "width": 6000,
+      "height": 4000,
+      "tags": {
+        "Orientation": 6,
+        "GPSLatitude": 38.7,
+        "GPSLongitude": -9.1,
+        "Artist": "The owner"
+      }
+    },
+    "harbour/c.jpg": {
+      "kind": "jpg",
+      "width": 4000,
+      "height": 3000,
+      "tags": {
+        "Artist": "The owner"
+      }
+    },
+    "harbour/d.nef": {
+      "kind": "nef",
+      "width": 6000,
+      "height": 4000,
+      "preview": {
+        "width": 1620,
+        "height": 1080
+      },
+      "tags": {
+        "Artist": "The owner"
+      }
+    },
+    "harbour/e.jpg": {
+      "kind": "jpg",
+      "width": 3000,
+      "height": 2000
+    }
+  },
+  "planted": {
+    "edited/sample/p0004.jpg": {
+      "kind": "jpg",
+      "width": 6000,
+      "height": 4000,
+      "tags": {
+        "Artist": "The owner"
+      }
+    }
+  }
+}

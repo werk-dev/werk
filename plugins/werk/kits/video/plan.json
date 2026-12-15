@@ -1,0 +1,30 @@
+{
+  "kit": "video",
+  "name": "Video workspace",
+  "purpose": "Make one video at a time: a brief, a script, shots on a contact sheet the person approves, a small draft and a full render checked against a platform row.",
+  "stages": [
+    {
+      "title": "Brief",
+      "job": "Name the platform row, the length and the sound, and what the video shows."
+    },
+    {
+      "title": "Script",
+      "job": "Write the beats, each with its seconds, adding up to the length."
+    },
+    {
+      "title": "Storyboard",
+      "job": "Choose one shot per row and lay the shots out on a contact sheet."
+    },
+    {
+      "title": "Assemble",
+      "job": "Build a small draft and check that no shot repeats frames."
+    },
+    {
+      "title": "Render",
+      "job": "Render the full size as the next version and check it against the row."
+    }
+  ],
+  "protected": [],
+  "answers": [],
+  "existing_docs": []
+}

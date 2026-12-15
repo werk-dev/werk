@@ -192,6 +192,22 @@ class ContractTargetTest(unittest.TestCase):
             shell.bash_targets(cmd, "/w")
 
 
+class RecursiveRemovalTest(unittest.TestCase):
+    """recursive_removals: the operands of rm with a recursive flag, in any cluster."""
+
+    def removals(self, cmd):
+        return [os.path.normpath(os.path.join(base, path)) for path, base in shell.recursive_removals(cmd, "/w")]
+
+    def test_flags(self):
+        for flags in ("-r", "-R", "-rf", "-fr", "-Rf", "-vfr", "--recursive", "-f -r", "'-rf'"):
+            self.assertEqual(self.removals("rm %s a b" % flags), ["/w/a", "/w/b"], flags)
+        self.assertEqual(self.removals("cd s && /bin/rm -rf -- -x ."), ["/w/s/-x", "/w/s"])
+
+    def test_not_recursive(self):
+        for cmd in ("rm a", "rm -f a", "rm -- -r", "rm -i a", "touch -r a b", "cp -r a b", "rm --force a"):
+            self.assertEqual(self.removals(cmd), [], cmd)
+
+
 class Round5Test(unittest.TestCase):
     def test_deep_scopes_do_not_raise(self):
         self.assertEqual(targets("(" * 2000 + "touch a" + ")" * 2000), ["/w/a"])

@@ -43,3 +43,10 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code
       - run: claude plugin validate ./plugins/werk --strict
       - run: claude plugin validate . --strict
+  media:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libimage-exiftool-perl
+      - run: ffmpeg -version
+      - run: WERK_REAL_MEDIA=1 python3 -W error -m unittest discover -s tests -p 'test_media_real.py' -v

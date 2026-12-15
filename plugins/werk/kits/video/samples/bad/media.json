@@ -1,0 +1,72 @@
+{
+  "link": "footage",
+  "files": {
+    "day/a.mp4": {
+      "kind": "mp4",
+      "width": 1080,
+      "height": 1920,
+      "fps": "30/1",
+      "frames": 3000
+    },
+    "day/b.mp4": {
+      "kind": "mp4",
+      "width": 1080,
+      "height": 1920,
+      "fps": "30/1",
+      "frames": 3000
+    },
+    "day/c.mp4": {
+      "kind": "mp4",
+      "width": 1080,
+      "height": 1920,
+      "fps": "30/1",
+      "frames": 3000
+    },
+    "music/beat.wav": {
+      "kind": "wav",
+      "seconds": 120,
+      "audio": {
+        "loudness": -21.8,
+        "peak": -18
+      }
+    }
+  },
+  "planted": {
+    "stages/03_storyboard/output/sample/frames/s01.jpg": {
+      "kind": "jpg",
+      "height": 568,
+      "width": 320
+    },
+    "stages/03_storyboard/output/sample/frames/s02.jpg": {
+      "kind": "jpg",
+      "height": 568,
+      "width": 320
+    },
+    "renders/sample/sample-draft-v1.mp4": {
+      "kind": "mp4",
+      "audio": {
+        "loudness": -14.0,
+        "peak": -2.5
+      },
+      "avg_fps": "30/1",
+      "broken": false,
+      "fps": "30/1",
+      "frames": 3600,
+      "height": 640,
+      "width": 360
+    },
+    "renders/sample/sample-v1.mp4": {
+      "kind": "mp4",
+      "audio": {
+        "loudness": -9.5,
+        "peak": -3.0
+      },
+      "avg_fps": "30/1",
+      "broken": false,
+      "fps": "30/1",
+      "frames": 3600,
+      "height": 1920,
+      "width": 1080
+    }
+  }
+}

@@ -13,6 +13,8 @@ PARTIAL = 3
 PERSON = 4
 CRASHED = "check script crashed"
 WORDS = "\"<the owner's words>\""
+LEARN = ("Reopened %s. Next: make the correction and pass the check again; "
+         "then offer /werk:learn in one line so the lesson is kept.\n")
 
 
 def scripts_for(ws, stage):
@@ -41,6 +43,12 @@ def has_script_check(ws, stage):
         return bool(scripts_for(ws, stage))
     except OSError:
         return False
+
+
+def _escaped(name):
+    # type: (str) -> str
+    """name for one line of a message: every control character (below 0x20, and 0x7f) as an escape."""
+    return "".join(repr(char)[1:-1] if ord(char) < 0x20 or ord(char) == 0x7f else char for char in name)
 
 
 def _command(stage, run, *placeholders):
@@ -168,7 +176,11 @@ def run(ws, stage_arg, run_arg, mode, words, today):
             return _refuse("No words given", "--%s needs the owner's words" % mode,
                            _command(stage, run, "--" + mode, WORDS))
     if mode == "reopen":
-        return _settle(ws, stage, run, 'fail: reopened\nowner | %s | "%s"\n' % (day, words), True, again)
+        code = _settle(ws, stage, run, 'fail: reopened\nowner | %s | "%s"\n' % (day, words), True, again)
+        if code == 0:
+            where = stage if run == runs.UNNAMED else "%s of %s" % (stage, _escaped(run))
+            sys.stdout.write(LEARN % where)
+        return code
     if runs.verdict(ws, stage, run) == "pass":
         return _refuse("This stage has passed", "a passed stage is locked",
                        _command(stage, run, "--reopen", WORDS))

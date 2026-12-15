@@ -1,0 +1,28 @@
+{
+  "link": "footage",
+  "files": {
+    "day/a.mp4": {
+      "kind": "mp4",
+      "fps": "25/1",
+      "frames": 250
+    },
+    "day/b.mp4": {
+      "kind": "mp4",
+      "fps": "50/1",
+      "frames": 500
+    },
+    "day/c.mp4": {
+      "kind": "mp4",
+      "fps": "25/1",
+      "frames": 250
+    },
+    "music/beat.wav": {
+      "kind": "wav",
+      "seconds": 12,
+      "audio": {
+        "loudness": -21.8,
+        "peak": -18
+      }
+    }
+  }
+}

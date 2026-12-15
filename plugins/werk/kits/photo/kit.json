@@ -1,0 +1,78 @@
+{
+  "name": "photo",
+  "run_word": "shoot",
+  "questions": [
+    "Where are the original photos? Name the folder; the workspace links it as originals/ and never writes there.",
+    "Where do finished photos go: which long edge, format and largest file size?"
+  ],
+  "stages": [
+    {
+      "title": "Brief",
+      "job": "Name the shoot's folder, the picks wanted and the export row."
+    },
+    {
+      "title": "Ingest",
+      "job": "Write a manifest of the originals with hashes; copy nothing."
+    },
+    {
+      "title": "Cull",
+      "job": "Lay the shoot out on a contact sheet; the person names the picks."
+    },
+    {
+      "title": "Edit",
+      "job": "Per pick: as shot, a crop or rotation, or an edited file."
+    },
+    {
+      "title": "Export",
+      "job": "Export the picks as the next version; check size, type and tags."
+    }
+  ],
+  "protected": [
+    "originals"
+  ],
+  "rendered": [
+    "renders/",
+    "exports/",
+    "edited/",
+    "_scratch/"
+  ],
+  "review_artifact": "the contact sheet, sheet.html in the 03_cull run folder",
+  "review_stage": "03_cull",
+  "hard_rules": [
+    "The originals are read only: never write, move or delete anything in originals/ or the folder it points to.",
+    "Make exports only with `_tools/export.py`; the picks are the person's words, never yours."
+  ],
+  "tools": [
+    {
+      "name": "python3",
+      "probe": "command -v python3",
+      "required": true,
+      "reason": "the Werk program runs on it",
+      "install": {
+        "macos": "brew install python",
+        "linux": "sudo apt install python3",
+        "windows": "winget install Python.Python.3"
+      }
+    },
+    {
+      "name": "ffmpeg",
+      "probe": "command -v ffmpeg && command -v ffprobe",
+      "required": true,
+      "reason": "thumbnails and exports",
+      "install": {
+        "macos": "brew install ffmpeg",
+        "linux": "sudo apt install ffmpeg"
+      }
+    },
+    {
+      "name": "exiftool",
+      "probe": "command -v exiftool",
+      "required": true,
+      "reason": "reads sizes, orientation and tags, and copies or removes tags on exports",
+      "install": {
+        "macos": "brew install exiftool",
+        "linux": "sudo apt install libimage-exiftool-perl"
+      }
+    }
+  ]
+}

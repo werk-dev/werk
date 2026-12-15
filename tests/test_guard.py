@@ -2,6 +2,8 @@ import contextlib
 import io
 import json
 import os
+import shutil
+from shlex import quote as shlex_quote
 import unittest
 from unittest import mock
 
@@ -352,6 +354,7 @@ class GuardTest(TmpCase):
 
     def test_root_without_a_passed_run_is_allowed(self):
         os.remove(self.p("stages/01_brief/output/done/check.md"))
+        os.rmdir(self.p("footage"))  # a folder holding the protected entry is refused (RecursiveRemoveGuardTest)
         self.assertEqual(self.guard("Bash", {"command": "rm -rf ."}), "")
 
     def test_newline_after_and_or_pipe_goes_on(self):
@@ -409,6 +412,120 @@ class GuardNestedTest(GuardTest):
         cwd = os.path.join(self.root, "src")
         out = self.guard("Write", {"file_path": "../werk/footage/x.txt", "content": "x"}, cwd=cwd)
         self.reason(out, PROTECTED)
+
+
+class LinkedGuardTest(TmpCase):
+    """A protected entry that links outside the workspace: the guard protects where it points."""
+
+    def build(self, layout, protected=("footage",)):
+        ws, root, sub = make_workspace(layout, stages=("01_brief",), protected=list(protected))
+        base = os.path.dirname(root)
+        outside = os.path.join(base, "outside clips")
+        os.makedirs(os.path.join(outside, "day one"))
+        os.symlink(outside, os.path.join(ws, "footage"))
+        return ws, base, outside
+
+    def guard(self, ws, tool, tool_input, cwd=None):
+        cwd = cwd or ws
+        payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input,
+                   "cwd": cwd, "session_id": "t"}
+        r = run_ws(["guard"], cwd=cwd, stdin=json.dumps(payload))
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        out = r.stdout.strip()
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else ""
+
+    def test_linked_protected_folder_table(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, base, outside = self.build(layout)
+                stages = os.path.join(ws, "stages")
+                refused = [
+                    ("Write", {"file_path": os.path.join(ws, "footage", "a.mp4"), "content": "x"}, ws),
+                    ("Edit", {"file_path": os.path.join(ws, "footage", "day one", "b.mp4"),
+                              "old_string": "a", "new_string": "b"}, ws),
+                    ("Write", {"file_path": os.path.join(outside, "a.mp4"), "content": "x"}, ws),
+                    ("Bash", {"command": "cp x.mp4 footage/"}, ws),
+                    ("Bash", {"command": "echo hi > \"footage/n.txt\""}, ws),
+                    ("Bash", {"command": "rm footage/a.mp4"}, ws),
+                    ("Bash", {"command": "cd footage && touch z"}, ws),
+                    ("Bash", {"command": "cp x.mp4 ../footage/"}, stages),
+                ]
+                for tool, tool_input, cwd in refused:
+                    with self.subTest(tool=tool, tool_input=tool_input):
+                        self.assertTrue(self.guard(ws, tool, tool_input, cwd).startswith(
+                            "WERK-GUARD: footage/ is protected."))
+                allowed = [
+                    ("Bash", {"command": "cp footage/a.mp4 _scratch/"}),
+                    ("Bash", {"command": "mv footage/a.mp4 _scratch/"}),  # the known gap: mv is judged by its last word
+                    ("Write", {"file_path": os.path.join(base, "elsewhere", "x"), "content": "x"}),
+                    ("Write", {"file_path": os.path.join(ws, "renders", "x.mp4"), "content": "x"}),
+                ]
+                for tool, tool_input in allowed:
+                    with self.subTest(tool=tool, tool_input=tool_input):
+                        self.assertEqual(self.guard(ws, tool, tool_input), "")
+
+    def test_link_stored_inside_protected_folder(self):
+        for layout in LAYOUTS:
+            for linked in (True, False):
+                with self.subTest(layout=layout, linked=linked):
+                    ws, base, outside = self.build(layout) if linked else self.build_plain(layout)
+                    folder = outside if linked else os.path.join(ws, "footage")
+                    os.makedirs(os.path.join(base, "elsewhere"), exist_ok=True)
+                    os.symlink(os.path.join(base, "elsewhere"), os.path.join(folder, "inner-link"))
+                    os.symlink(folder, os.path.join(ws, "into footage"))
+                    for cmd in ("rm footage/inner-link", "rm \"into footage/a.mp4\""):
+                        with self.subTest(cmd=cmd):
+                            self.assertTrue(self.guard(ws, "Bash", {"command": cmd}).startswith(
+                                "WERK-GUARD: footage/ is protected."))
+                    self.assertEqual(self.guard(ws, "Write", {"file_path": os.path.join(base, "elsewhere", "x"),
+                                                              "content": "x"}), "")
+
+    def build_plain(self, layout):
+        ws, root, _ = make_workspace(layout, stages=("01_brief",), protected=["footage"])
+        os.makedirs(os.path.join(ws, "footage"))
+        return ws, os.path.dirname(root), None
+
+    def test_links_and_dot_dot_are_judged_by_the_real_folder(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, base, outside = self.build(layout)
+                with open(os.path.join(outside, "a.mp4"), "w") as handle:
+                    handle.write("x")
+                os.symlink(os.path.join(outside, "a.mp4"), os.path.join(ws, "file link"))
+                os.makedirs(os.path.join(base, "other place", "inner"))
+                os.symlink(os.path.join(base, "other place", "inner"), os.path.join(outside, "sub-link"))
+                os.makedirs(os.path.join(ws, "some dir"))
+                os.symlink(os.path.join(outside, "day one"), os.path.join(ws, "some dir", "back-link"))
+                refused = [
+                    # the Write goes through the link and changes footage/a.mp4
+                    ("Write", {"file_path": os.path.join(ws, "file link"), "content": "x"}),
+                    # rm only removes the link, yet its resolved path is footage/a.mp4: refused, as every
+                    # target whose resolved path lies in a protected folder is
+                    ("Bash", {"command": "rm \"file link\""}),
+                    # the real path is footage/a.mp4
+                    ("Bash", {"command": "rm \"some dir/back-link/../a.mp4\""}),
+                ]
+                for tool, tool_input in refused:
+                    with self.subTest(tool=tool, tool_input=tool_input):
+                        self.assertTrue(self.guard(ws, tool, tool_input).startswith(
+                            "WERK-GUARD: footage/ is protected."))
+                # the real path is <tmp>/other place/a.mp4, not an entry of footage/
+                self.assertEqual(self.guard(ws, "Bash", {"command": "rm footage/sub-link/../a.mp4"}), "")
+
+    def test_broken_link_still_refuses(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, _, outside = self.build(layout)
+                shutil.rmtree(outside)
+                out = self.guard(ws, "Write", {"file_path": os.path.join(ws, "footage", "a"), "content": "x"})
+                self.assertTrue(out.startswith("WERK-GUARD: footage/ is protected."), out)
+
+    def test_unlinked_outside_paths_unchanged(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, base, outside = self.build(layout, protected=())
+                for target in (os.path.join(outside, "a.mp4"), os.path.join(ws, "footage", "a.mp4")):
+                    self.assertEqual(self.guard(ws, "Write", {"file_path": target, "content": "x"}), "")
 
 
 class GuardInputTest(TmpCase):
@@ -556,6 +673,135 @@ class KitGuardTest(TmpCase):
         self.set_kit("software")
         self.assertEqual(sub, os.path.join(root, "src", "deep"))
         self.assertEqual(self.decide("git push -f", cwd=sub), FORCE_PUSH)
+
+
+def _volume_ignores_case(folder):
+    """True when the volume holding folder finds a name in another case (macOS default)."""
+    probe = os.path.join(folder, "Case Probe")
+    os.makedirs(probe)
+    try:
+        return os.path.exists(os.path.join(folder, "case probe"))
+    finally:
+        os.rmdir(probe)
+
+
+class CaseGuardTest(TmpCase):
+    """On a volume that ignores case, a case variant reaches the same folder: judged by identity."""
+
+    def build(self, layout, linked):
+        ws, root, _ = make_workspace(layout, stages=("01_brief",), protected=["footage"])
+        if not _volume_ignores_case(os.path.dirname(root)):
+            self.skipTest("this volume keeps case apart")
+        if linked:
+            outside = os.path.join(os.path.dirname(root), "outside clips")
+            os.makedirs(outside)
+            os.symlink(outside, os.path.join(ws, "footage"))
+        else:
+            os.makedirs(os.path.join(ws, "footage"))
+        run = os.path.join(ws, "stages", "01_brief", "output", "done")
+        os.makedirs(run)
+        with open(os.path.join(run, "check.md"), "w") as handle:
+            handle.write("pass\nscript, 2026-12-13\n")
+        for name in ("a.jpg", "brief.md"):
+            with open(os.path.join(ws, name), "w") as handle:
+                handle.write("x")
+        return ws
+
+    def reason(self, ws, tool, tool_input):
+        payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input,
+                   "cwd": ws, "session_id": "t"}
+        r = run_ws(["guard"], cwd=ws, stdin=json.dumps(payload))
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        out = r.stdout.strip()
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else ""
+
+    def test_case_variants_of_protected_and_passed_folders_are_denied(self):
+        for layout in LAYOUTS:
+            for linked in (False, True):
+                with self.subTest(layout=layout, linked=linked):
+                    ws = self.build(layout, linked)
+                    cases = [
+                        ("Originals", "FOOTAGE/x.jpg", "cp a.jpg FOOTAGE/", PROTECTED),
+                        ("Footage", "Footage/day/x.jpg", "cp a.jpg Footage/x.jpg", PROTECTED),
+                        ("run", "stages/01_brief/output/DONE/brief.md", "cp brief.md stages/01_brief/output/Done/",
+                         PASSED),
+                        ("stage", "Stages/01_Brief/output/done/brief.md", "cp brief.md Stages/01_brief/output/done/",
+                         PASSED),
+                    ]
+                    for label, rel, cmd, start in cases:
+                        with self.subTest(case=label):
+                            path = os.path.join(ws, rel)
+                            for tool, tool_input in (
+                                    ("Write", {"file_path": path, "content": "x"}),
+                                    ("Edit", {"file_path": path, "old_string": "a", "new_string": "b"}),
+                                    ("Bash", {"command": cmd})):
+                                with self.subTest(tool=tool):
+                                    self.assertTrue(self.reason(ws, tool, tool_input).startswith(start + "."),
+                                                    (tool, tool_input))
+                    self.assertEqual(self.reason(ws, "Write", {"file_path": os.path.join(ws, "Renders", "x.mp4"),
+                                                               "content": "x"}), "")
+
+    def test_case_variant_of_the_workspace_folder_is_denied(self):
+        ws = self.build("root", False)
+        variant = os.path.join(os.path.dirname(ws), os.path.basename(ws).upper(), "footage", "x.jpg")
+        self.assertTrue(self.reason(ws, "Write", {"file_path": variant, "content": "x"}).startswith(PROTECTED + "."))
+
+
+class RecursiveRemoveGuardTest(TmpCase):
+    """rm with a recursive flag on a folder that holds a protected entry is denied."""
+
+    def build(self, layout, linked):
+        ws, root, sub = make_workspace(layout, stages=("01_brief",), protected=["footage"])
+        if linked:
+            outside = os.path.join(os.path.dirname(root), "outside clips")
+            os.makedirs(outside)
+            os.symlink(outside, os.path.join(ws, "footage"))
+        else:
+            os.makedirs(os.path.join(ws, "footage"))
+        os.makedirs(os.path.join(ws, "notes", "old"))
+        return ws, root
+
+    def reason(self, ws, cmd, cwd):
+        payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": cmd},
+                   "cwd": cwd, "session_id": "t"}
+        r = run_ws(["guard"], cwd=cwd, stdin=json.dumps(payload))
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        out = r.stdout.strip()
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"] if out else ""
+
+    def test_recursive_rm_of_a_folder_holding_the_protected_entry(self):
+        for layout in LAYOUTS:
+            for linked in (False, True):
+                with self.subTest(layout=layout, linked=linked):
+                    ws, root = self.build(layout, linked)
+                    name = os.path.basename(ws)
+                    above = os.path.dirname(ws)
+                    refused = [(flag + " .", ws) for flag in
+                               ("-r", "-R", "-rf", "-fr", "-Rf", "-fR", "-vrf", "--recursive", "-f -r", "-r --")]
+                    refused += [
+                        ("rm -r ../%s" % shlex_quote(name), ws),
+                        ("rm -rf ..", os.path.join(ws, "notes")),
+                        ("rm -rf footage", ws),
+                        ("rm -rf -- footage/", ws),
+                    ]
+                    if layout == "nested":  # the session root, above the workspace, finds it
+                        refused += [("rm -rf %s" % shlex_quote(ws), above), ("rm -rf %s" % shlex_quote(name), above)]
+                    for cmd, cwd in refused:
+                        if not cmd.startswith("rm "):
+                            cmd = "rm " + cmd
+                        with self.subTest(cmd=cmd):
+                            self.assertTrue(self.reason(ws, cmd, cwd).startswith(PROTECTED + "."), cmd)
+                    allowed = [("rm -rf notes", ws), ("rm -r notes/old", ws), ("rm -rf old", os.path.join(ws, "notes")),
+                               ("rm notes", ws), ("rm -f .", ws)]
+                    for cmd, cwd in allowed:
+                        with self.subTest(cmd=cmd):
+                            self.assertEqual(self.reason(ws, cmd, cwd), "", cmd)
+
+    def test_recursive_rm_through_a_link_to_the_workspace(self):
+        ws, root = self.build("root", False)
+        alias = os.path.join(os.path.dirname(root), "alias to ws")
+        os.symlink(ws, alias)
+        self.assertTrue(self.reason(ws, "rm -rf %s/" % shlex_quote(alias), ws).startswith(PROTECTED + "."))
 
 
 if __name__ == "__main__":

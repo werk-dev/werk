@@ -1,0 +1,48 @@
+{
+  "link": "originals",
+  "files": {
+    "harbour/a.jpg": {
+      "kind": "jpg",
+      "width": 6000,
+      "height": 4000,
+      "tags": {
+        "Artist": "The owner"
+      }
+    },
+    "harbour/b.jpg": {
+      "kind": "jpg",
+      "width": 6000,
+      "height": 4000,
+      "tags": {
+        "Orientation": 6,
+        "GPSLatitude": 38.7,
+        "GPSLongitude": -9.1,
+        "Artist": "The owner"
+      }
+    },
+    "empty/notes.txt": {
+      "kind": "text",
+      "text": "no photos here\n"
+    }
+  },
+  "planted": {
+    "exports/sample/p0001-v1.jpg": {
+      "kind": "jpg",
+      "width": 2048,
+      "height": 1365,
+      "tags": {
+        "Artist": "The owner"
+      }
+    },
+    "exports/sample/p0002-v1.jpg": {
+      "kind": "jpg",
+      "width": 1365,
+      "height": 2048,
+      "tags": {
+        "Artist": "The owner",
+        "GPSLatitude": 38.7,
+        "GPSLongitude": -9.1
+      }
+    }
+  }
+}

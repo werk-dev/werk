@@ -26,7 +26,8 @@ The guard is a best-effort reader of plain shell commands; it never raises. It r
 7. The write commands tee, touch, rm (every operand), cp, mv (the last of two or more
    operands), named by the first word after any NAME=value words and the keywords
    ! { if then else elif do while until time (/bin/rm counts as rm). Words starting
-   with - are options; after -- every word is an operand.
+   with - are options; after -- every word is an operand. recursive_removals gives the
+   operands of an rm with -r, -R or --recursive (alone or in a cluster such as -rf).
 8. A target word with a $ or backtick that is not single-quoted or escaped, an unquoted
    * ? [ or {, or an unquoted ~ at its start, cannot be resolved and is skipped. So is
    an empty word.
@@ -415,15 +416,21 @@ class _Finder(object):
     def __init__(self, cwd):
         self.cwd = cwd
         self.out = []
+        self.recursive = []  # the operands of rm with a recursive flag, also in out
 
-    def target(self, word, here):
+    def target(self, word, here, recursive=False):
         if word.unresolved or not word:
             return
         if os.path.isabs(word):
-            self.out.append((str(word), here or self.cwd))
+            found = (str(word), here or self.cwd)
         elif here is not None:
             # a leading ~ here is literal (quoted), so it must not be expanded later
-            self.out.append((os.path.join(".", word) if word.startswith("~") else str(word), here))
+            found = (os.path.join(".", word) if word.startswith("~") else str(word), here)
+        else:
+            return
+        self.out.append(found)
+        if recursive:
+            self.recursive.append(found)
 
     def scope(self, items, here):
         """Walk a scope and every scope inside it with an explicit stack: depth cannot raise."""
@@ -480,8 +487,9 @@ class _Finder(object):
             return here
         operands = _operands(args)
         if base in WRITERS_EVERY:
+            recursive = base == "rm" and _recursive(args)
             for word in operands:
-                self.target(word, here)
+                self.target(word, here, recursive)
         elif len(operands) >= 2:
             self.target(operands[-1], here)
         return here
@@ -496,6 +504,17 @@ def _operands(args):
         elif not (options and word.startswith("-")):
             out.append(word)
     return out
+
+
+def _recursive(args):
+    """rm args hold -r, -R or --recursive before --, alone or in a cluster such as -fr."""
+    for word in args:
+        if word == "--":
+            return False
+        if word == "--recursive" or (word.startswith("-") and not word.startswith("--")
+                                     and ("r" in word[1:] or "R" in word[1:])):
+            return True
+    return False
 
 
 def _change_folder(name, args, here):
@@ -590,3 +609,12 @@ def bash_targets(cmd, cwd):
     finder = _Finder(cwd)
     finder.scope(_parse(lex(cmd)), cwd)
     return finder.out
+
+
+def recursive_removals(cmd, cwd):
+    # type: (str, str) -> list
+    """(path, folder it is relative to) for every operand of an rm with a recursive flag (-r, -R,
+    --recursive, alone or in a cluster such as -rf), in the form bash_targets gives. Never raises."""
+    finder = _Finder(cwd)
+    finder.scope(_parse(lex(cmd)), cwd)
+    return finder.recursive

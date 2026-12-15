@@ -271,13 +271,15 @@ class SkillsTest(TmpCase):
         self.assertIsNotNone(block)
         self.assertEqual(plan.validate_plan(json.loads(block.group(1))), [])
 
-    def test_new_chooses_design_for_screens(self):
+    def test_new_kit_order(self):
         steps = read("new").split("## Steps")[1].split("## The plan file")[0]
         step = next(line for line in steps.splitlines() if line.startswith("4. "))
         order = [
             step.index("the one the person names"),
             step.index("else `software` in a code repository"),
             step.index("else `design` when the work is screens and their look"),
+            step.index("else `video` for a video"),
+            step.index("else `photo` for photographs"),
             step.index("else `blank`"),
         ]
         self.assertEqual(order, sorted(order))
@@ -285,7 +287,7 @@ class SkillsTest(TmpCase):
     def test_new_lanes_only_for_software(self):
         steps = read("new").split("## Steps")[1].split("## The plan file")[0]
         step = next(line for line in steps.splitlines() if line.startswith("5. "))
-        self.assertIn("(software and design do)", step)
+        self.assertIn("(software, design, video and photo do)", step)
         self.assertIn("Show them, with the two lanes for software,", step)
 
     def test_tools_probe_exit_code_is_the_test(self):
@@ -310,8 +312,8 @@ class SkillsTest(TmpCase):
         self.assertIn("show its install line for the person to type", lines[rule])
         self.assertIn("never run it", lines[rule])
 
-    def test_plan_file_names_all_three_kits(self):
+    def test_plan_file_names_all_five_kits(self):
         section = read("new").split("## The plan file")[1].split("## Reads")[0]
         item = next(line for line in section.splitlines() if line.startswith("- `kit`"))
-        for kit in ("blank", "software", "design"):
+        for kit in ("blank", "software", "design", "video", "photo"):
             self.assertIn('"%s"' % kit, item)

@@ -1,0 +1,66 @@
+{
+  "name": "video",
+  "run_word": "video",
+  "questions": [
+    "Where are the original clips? Name the folder; the workspace links it as footage/ and never writes there.",
+    "What do you make most: which shape and length, and with a sound file or silent?"
+  ],
+  "stages": [
+    {
+      "title": "Brief",
+      "job": "Name the platform row, the length and the sound, and what the video shows."
+    },
+    {
+      "title": "Script",
+      "job": "Write the beats, each with its seconds, adding up to the length."
+    },
+    {
+      "title": "Storyboard",
+      "job": "Choose one shot per row and lay the shots out on a contact sheet."
+    },
+    {
+      "title": "Assemble",
+      "job": "Build a small draft and check that no shot repeats frames."
+    },
+    {
+      "title": "Render",
+      "job": "Render the full size as the next version and check it against the row."
+    }
+  ],
+  "protected": [
+    "footage"
+  ],
+  "rendered": [
+    "renders/",
+    "_scratch/"
+  ],
+  "review_artifact": "the contact sheet, sheet.html in the 03_storyboard run folder",
+  "review_stage": "03_storyboard",
+  "hard_rules": [
+    "The footage is read only: never write, move or delete anything in footage/ or the folder it points to.",
+    "Make drafts and renders only with `_tools/render.py`; it writes the next version and never over a file. If you run ffmpeg yourself, use -n, never -y."
+  ],
+  "tools": [
+    {
+      "name": "python3",
+      "probe": "command -v python3",
+      "required": true,
+      "reason": "the Werk program runs on it",
+      "install": {
+        "macos": "brew install python",
+        "linux": "sudo apt install python3",
+        "windows": "winget install Python.Python.3"
+      }
+    },
+    {
+      "name": "ffmpeg",
+      "probe": "command -v ffmpeg && command -v ffprobe",
+      "required": true,
+      "reason": "cuts, drafts, renders and the checks read every clip with it",
+      "install": {
+        "macos": "brew install ffmpeg",
+        "linux": "sudo apt install ffmpeg"
+      }
+    }
+  ]
+}

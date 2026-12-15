@@ -14,6 +14,8 @@ from werk import brief, check, paths
 
 DAY = datetime.date(2026, 12, 13)
 DATE = r"\d{4}-\d{2}-\d{2}"
+LEARN = ("Reopened %s. Next: make the correction and pass the check again; "
+         "then offer /werk:learn in one line so the lesson is kept.\n")
 
 
 def put(path, text):
@@ -261,6 +263,42 @@ class CheckTest(TmpCase):
         self.assertEqual(self.verdict_file(), 'fail: reopened\nowner | 2026-12-13 | "one more scene"\n')
         self.assertEqual(run_ws(["guard"], cwd=self.ws, stdin=json.dumps(payload)).stdout, "")
 
+    def test_reopen_prints_the_learn_line(self):
+        for layout in LAYOUTS:
+            ws, root, sub = make_workspace(layout)
+            run_dir = os.path.join(ws, "stages", "01_spec", "output", "alpha")
+            put(os.path.join(run_dir, "spec.md"), "the spec\n")
+            for where in (root, sub):
+                with self.subTest(layout=layout, where=where):
+                    self.assertEqual(run_ws(["check", "01_spec", "alpha", "--pass", "good"], where).returncode, 0)
+                    r = run_ws(["check", "01_spec", "alpha", "--reopen", "one more scene"], where)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertEqual(r.stdout, LEARN % "01_spec of alpha")
+                    self.assertEqual(r.stderr, "")
+                    self.assertTrue(read(os.path.join(run_dir, "check.md")).startswith("fail: reopened\n"))
+
+    def test_reopen_line_escapes_a_line_break_in_the_run_name(self):
+        name = "two\nlines"
+        folder = os.path.join(self.ws, "stages", "01_spec", "output", name)
+        put(os.path.join(folder, "spec.md"), "x\n")
+        r = run_ws(["check", "01_spec", name, "--pass", "good"], cwd=self.ws)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = run_ws(["check", "01_spec", name, "--reopen", "again"], cwd=self.ws)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, LEARN % "01_spec of two\\nlines")
+        self.assertEqual(r.stdout.count("\n"), 1)
+        self.assertTrue(read(os.path.join(folder, "check.md")).startswith("fail: reopened\n"))
+
+    def test_refused_reopen_prints_no_learn_line(self):
+        for layout in LAYOUTS:
+            ws, root, _ = make_workspace(layout)
+            put(os.path.join(ws, "stages", "01_spec", "output", "alpha", "spec.md"), "the spec\n")
+            with self.subTest(layout=layout):
+                r = run_ws(["check", "01_spec", "alpha", "--reopen", "again"], root)
+                self.assertEqual(r.returncode, 2)
+                self.assertNotIn("/werk:learn", r.stdout + r.stderr)
+                self.assertNotIn("Reopened", r.stdout + r.stderr)
+
     def test_reopen_without_pass_refused(self):
         code, _, err = self.check(mode="reopen", words="again")
         self.assertEqual(code, 2)
@@ -321,6 +359,7 @@ class CheckTest(TmpCase):
             self.assertEqual(run_ws(["check", stage, "--pass", "done"], cwd=ws).returncode, 0)
         r = run_ws(["check", "01_spec", "--reopen", "redo the spec"], cwd=ws)
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, LEARN % "01_spec")
         self.assertRegex(read(os.path.join(ws, "stages", "01_spec", "output", "check.md")),
                          r'^fail: reopened\nowner \| %s \| "redo the spec"\n$' % DATE)
 
