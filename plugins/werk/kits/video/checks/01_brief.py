@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check 01_brief of the video kit: footage/ holds clips and is not a link to the workspace or above it,
-the brief names a row of _shared/platform-specs.md, a length the row allows and a sound inside footage/.
+the brief names a row of _shared/platform-specs.md, a length the row allows and a sound inside footage/ or silent.
 Exits 0 on a pass, 1 on a fail; it runs no program.
 
     python3 -I checks/01_brief.py WORKSPACE RUN_FOLDER

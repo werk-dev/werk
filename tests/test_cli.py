@@ -9,10 +9,10 @@ from helpers import PLUGIN, ROOT, TmpCase, make_tmp, run_ws
 
 
 class CliTest(TmpCase):
-    def test_version_prints_0_4_0(self):
+    def test_version_prints_0_5_0(self):
         tmp = make_tmp()
         result = run_ws(["version"], cwd=tmp)
-        self.assertEqual(result.stdout, "0.4.0\n")
+        self.assertEqual(result.stdout, "0.5.0\n")
         self.assertEqual(result.returncode, 0)
 
     def test_unknown_command_exits_2(self):
@@ -35,7 +35,7 @@ class CliTest(TmpCase):
             self.assertEqual(main(["ws", "version"]), 0)
             self.assertEqual(main(["ws", "nope"]), 2)
             self.assertEqual(main(["ws", "help"]), 0)
-        self.assertIn("0.4.0", out.getvalue())
+        self.assertIn("0.5.0", out.getvalue())
         self.assertIn("Next: ws help", err.getvalue())
 
     def test_plan_nested_deep_is_a_message(self):
@@ -89,7 +89,7 @@ class CliTest(TmpCase):
                    PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", ""))
         result = subprocess.run([os.path.join(PLUGIN, "bin", "ws"), "version"], cwd=shadow, env=env,
                                 capture_output=True, text=True)
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "0.4.0\n", ""))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "0.5.0\n", ""))
         self.assertFalse(os.path.exists(marker))
 
     def test_end_to_end_under_an_accent_and_a_space(self):
@@ -202,6 +202,33 @@ class CliTest(TmpCase):
             data = json.load(f)
         self.assertEqual(data["plugins"][0]["source"], "./plugins/werk")
         self.assertTrue(data["description"])
+
+    def test_icon_is_a_square_png(self):
+        import struct
+
+        folder = os.path.join(PLUGIN, ".claude-plugin")
+        path = os.path.join(folder, "icon.png")
+        self.assertLess(os.path.getsize(path), 2 * 1024 * 1024)
+        with open(path, "rb") as f:
+            head = f.read(24)
+        self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(head[12:16], b"IHDR")
+        width, height = struct.unpack(">II", head[16:24])
+        self.assertEqual(width, height)
+        self.assertGreaterEqual(width, 512)
+        self.assertLessEqual(width, 2048)
+        with open(os.path.join(folder, "icon.svg"), "rb") as f:
+            icon = f.read()
+        with open(os.path.join(ROOT, "site", "public", "favicon.svg"), "rb") as f:
+            self.assertEqual(icon, f.read())
+
+    def test_upgrade_names_this_version(self):
+        from werk import VERSION
+
+        with open(os.path.join(ROOT, "UPGRADE.md")) as f:
+            first = next(line for line in f if line.startswith("## "))
+        major, minor = VERSION.split(".")[:2]
+        self.assertTrue(first.strip().endswith(" to %s.%s" % (major, minor)), first)
 
 
 if __name__ == "__main__":

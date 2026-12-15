@@ -1,0 +1,25 @@
+---
+import Out from './Out.astro';
+const rules = [
+	{ name: 'The guard says no, and says why.', text: 'A hook refuses a few kinds of writes. Every refusal says why and what to do next.', href: '/docs/rules/guard-refusals/' },
+	{ name: 'Nothing is deleted.', text: 'A file you retire moves to _archive/.', href: '/docs/rules/nothing-is-deleted/' },
+	{ name: 'Only ws check writes a verdict.', text: 'An agent never writes a check.md by hand.', href: '/docs/rules/only-ws-check-writes-a-verdict/' },
+	{ name: 'The real source beats notes.', text: 'When a note and the source disagree, trust the source.', href: '/docs/rules/the-real-source-beats-notes/' },
+];
+---
+
+<section class="werk-section" id="rules">
+	<h2>Rules that keep the work honest.</h2>
+	<p class="werk-intro">Werk does not trust a note over a file. A few rules hold in every workspace.</p>
+	<div class="werk-rules">
+		<ul>
+			{rules.map((rule) => (
+				<li>
+					<h3><a href={rule.href}>{rule.name}</a></h3>
+					<p>{rule.text}</p>
+				</li>
+			))}
+		</ul>
+		<Out label="A refusal of the guard">WERK-GUARD: only ws check writes check.md. Why: a verdict comes from a check. Next: ws check &lt;stage&gt; &lt;run&gt;</Out>
+	</div>
+</section>

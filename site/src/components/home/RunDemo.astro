@@ -1,0 +1,20 @@
+---
+import Cmd from './Cmd.astro';
+import Out from './Out.astro';
+---
+
+<section class="werk-section" id="run">
+	<h2>See it run.</h2>
+	<p class="werk-intro">Three lines start Claude Code in a new folder. Two lines in the session give you a workspace with one run.</p>
+	<div class="werk-demo">
+		<div class="werk-demo__in">
+			<Cmd label="In a terminal" lines={['mkdir first-workspace', 'cd first-workspace', 'claude']} />
+			<Cmd label="In the Claude Code session" lines={['/werk:new', '/werk:make']} />
+		</div>
+		<Out label="ws doctor prints">
+<span class="werk-pass">Healthy.</span>
+[not enabled] No journal yet: ws journal records each session and where the next one starts
+0 stop work, 0 weaken it, 1 not enabled</Out>
+	</div>
+	<p class="werk-caption">On a test machine, <code>/werk:new</code>, <code>/werk:make</code> and <code>ws doctor</code> took 23 seconds of machine time in total. Reading and typing time is extra.</p>
+</section>

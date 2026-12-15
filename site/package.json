@@ -1,0 +1,17 @@
+{
+  "name": "werk-docs-site",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "prebuild": "node copy-docs.mjs",
+    "build": "astro build"
+  },
+  "dependencies": {
+    "astro": "7.5.1",
+    "@astrojs/starlight": "0.43.3",
+    "@astrojs/markdown-remark": "7.4.0"
+  }
+}

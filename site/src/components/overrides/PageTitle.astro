@@ -1,0 +1,20 @@
+---
+// Starlight's own page title, plus a colour chip before the title of a kit page.
+const { entry } = Astro.locals.starlightRoute;
+const kit = /^docs\/kits\/([a-z]+)$/.exec(entry.id)?.[1];
+---
+
+<h1 id="_top">
+	{kit && <span class="werk-kit-chip" style={`--werk-chip: var(--werk-chip-${kit})`} aria-hidden="true"></span>}{entry.data.title}
+</h1>
+
+<style>
+	h1 {
+		margin-top: 1rem;
+		font-size: var(--sl-text-h1);
+		line-height: var(--sl-line-height-headings);
+		font-weight: 700;
+		letter-spacing: -0.02em;
+		color: var(--sl-color-white);
+	}
+</style>

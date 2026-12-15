@@ -1,0 +1,231 @@
+---
+// Starlight's header, plus the four section links. On a phone, a page with no sidebar (the home page)
+// gets a menu and the theme switch here, because there is no sidebar menu to hold them.
+/*
+ * Parts of this file are copied from Starlight's Header.astro, its imports, the search check and the layout
+ * styles. Starlight's license requires its notice in copies. The notice follows.
+ *
+ * MIT License
+ *
+ * Copyright (c) 2023 [Astro contributors](https://github.com/withastro/starlight/graphs/contributors)
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+import config from 'virtual:starlight/user-config';
+
+import LanguageSelect from 'virtual:starlight/components/LanguageSelect';
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+import SocialIcons from 'virtual:starlight/components/SocialIcons';
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
+
+/**
+ * Render the `Search` component if Pagefind is enabled or the default search component has been overridden.
+ */
+const shouldRenderSearch =
+	config.pagefind || config.components.Search !== '@astrojs/starlight/components/Search.astro';
+const { hasSidebar } = Astro.locals.starlightRoute;
+const links = [
+	['Docs', '/docs/'],
+	['Kits', '/docs/kits/blank/'],
+	['Commands', '/docs/commands/brief/'],
+	['Skills', '/docs/skills/adopt/'],
+];
+---
+
+<div class="header">
+	<div class="title-wrapper sl-flex"><SiteTitle /></div>
+	<nav class="werk-nav" aria-label="Sections">
+		{links.map(([label, href]) => <a href={href}>{label}</a>)}
+	</nav>
+	<div class="sl-flex print:hidden werk-search">{shouldRenderSearch && <Search />}</div>
+	<div class="sl-hidden md:sl-flex print:hidden right-group">
+		<div class="sl-flex social-icons"><SocialIcons /></div>
+		<ThemeSelect />
+		<LanguageSelect />
+	</div>
+	<div class={`werk-phone print:hidden${hasSidebar ? ' werk-phone--with-sidebar' : ''}`}>
+		<details class="werk-menu">
+			<summary>Sections</summary>
+			<nav aria-label="Sections on a phone">
+				{links.map(([label, href]) => <a href={href}>{label}</a>)}
+			</nav>
+		</details>
+		{!hasSidebar && <div class="werk-phone-theme"><ThemeSelect /></div>}
+	</div>
+</div>
+
+<style>
+	.werk-nav {
+		display: none;
+		gap: 1.25rem;
+		align-items: center;
+		font-size: 0.906rem;
+		font-weight: 650;
+	}
+	.werk-nav a {
+		color: var(--werk-muted);
+		text-decoration: none;
+	}
+	.werk-nav a:hover {
+		color: var(--werk-violet);
+	}
+	.werk-phone {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		position: relative;
+	}
+	.werk-phone--with-sidebar {
+		/* The sidebar button sits at the right edge of the header on a docs page; leave it room. */
+		margin-inline-end: 3rem;
+	}
+	.werk-menu summary {
+		list-style: none;
+		cursor: pointer;
+		padding: 0.4rem 0.7rem;
+		border: 1px solid var(--werk-line-strong);
+		border-radius: 8px;
+		font-size: 0.8125rem;
+		font-weight: 650;
+		color: var(--werk-ink);
+	}
+	.werk-menu summary::-webkit-details-marker {
+		display: none;
+	}
+	.werk-menu nav {
+		position: absolute;
+		top: calc(100% + 0.75rem);
+		right: 0;
+		z-index: 10;
+		display: grid;
+		min-width: 12rem;
+		padding: 0.5rem;
+		background: var(--werk-panel);
+		border: 1px solid var(--werk-line);
+		border-radius: 12px;
+	}
+	.werk-menu nav a {
+		padding: 0.6rem 0.75rem;
+		border-radius: 8px;
+		color: var(--werk-ink);
+		text-decoration: none;
+		font-weight: 650;
+	}
+	.werk-menu nav a:hover {
+		background: var(--werk-violet-low);
+	}
+	/* From 800px (50rem) the sidebar is on show, so the theme switch of the right group is too. The four
+	   links sit in the Sections menu until 1000px (62.5rem), where they fit in the header. */
+	@media (min-width: 50rem) {
+		/* One row, each item in its column, whatever its place in the markup. */
+		.title-wrapper {
+			grid-area: 1 / 1;
+		}
+		.werk-phone {
+			grid-area: 1 / 2;
+			justify-self: start;
+			margin-inline-end: 0;
+		}
+		.werk-phone-theme {
+			display: none;
+		}
+		.werk-menu nav {
+			right: auto;
+			left: 0;
+		}
+		.werk-search {
+			grid-area: 1 / 3;
+			width: clamp(9rem, 20vw, 15rem);
+		}
+		.right-group {
+			grid-area: 1 / 4;
+		}
+	}
+	@media (min-width: 62.5rem) {
+		.werk-phone {
+			display: none;
+		}
+		.werk-nav {
+			display: flex;
+			grid-area: 1 / 2;
+			justify-self: start;
+		}
+	}
+	@layer starlight.core {
+		.header {
+			display: flex;
+			gap: var(--sl-nav-gap);
+			justify-content: space-between;
+			align-items: center;
+			height: 100%;
+		}
+
+		.title-wrapper {
+			/* Prevent long titles overflowing and covering the search and menu buttons on narrow viewports. */
+			overflow: clip;
+			/* Avoid clipping focus ring around link inside title wrapper. */
+			padding: 0.25rem;
+			margin: -0.25rem;
+			min-width: 0;
+		}
+
+		.right-group,
+		.social-icons {
+			gap: 1rem;
+			align-items: center;
+		}
+		.social-icons::after {
+			content: '';
+			height: 2rem;
+			border-inline-end: 1px solid var(--sl-color-gray-5);
+		}
+
+		@media (min-width: 50rem) {
+			:global(:root[data-has-sidebar]) {
+				--__sidebar-pad: calc(2 * var(--sl-nav-pad-x));
+			}
+			:global(:root:not([data-has-toc])) {
+				--__toc-width: 0rem;
+			}
+			.header {
+				--__sidebar-width: max(0rem, var(--sl-content-inline-start, 0rem) - var(--sl-nav-pad-x));
+				--__main-column-fr: calc(
+					(
+							100% + var(--__sidebar-pad, 0rem) - var(--__toc-width, var(--sl-sidebar-width)) -
+								(2 * var(--__toc-width, var(--sl-nav-pad-x))) - var(--sl-content-inline-start, 0rem) -
+								var(--sl-content-width)
+						) / 2
+				);
+				display: grid;
+				grid-template-columns:
+					/* 1 (site title): runs up until the main content column’s left edge or the width of the title, whichever is the largest */
+					minmax(
+						calc(var(--__sidebar-width) + max(0rem, var(--__main-column-fr) - var(--sl-nav-gap))),
+						auto
+					)
+					/* 2 (section links): all free space that is available. */
+					1fr
+					/* 3 (search box) and 4 (theme switch): the space that these need. */
+					auto auto;
+				align-content: center;
+			}
+		}
+	}
+</style>

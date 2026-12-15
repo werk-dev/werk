@@ -14,6 +14,12 @@ MIT license.
 
 Werk takes the method: a workspace of numbered stages, each with its own context.
 
+## Starlight
+
+By the Astro contributors. MIT license. github.com/withastro/starlight.
+
+The file `site/src/components/overrides/Header.astro` copies parts of Starlight's header: its imports, its search check and its layout styles. The file carries Starlight's copyright and permission notice at its top.
+
 ## agent-video-toolkit
 
 MIT license.

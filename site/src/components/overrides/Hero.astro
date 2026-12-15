@@ -1,0 +1,21 @@
+---
+// The home page hero. Starlight renders this component only for a page whose front matter has a hero.
+import Cmd from '../home/Cmd.astro';
+import HeroBench from '../home/HeroBench.astro';
+const { data } = Astro.locals.starlightRoute.entry;
+---
+
+<div class="werk-home werk-hero not-content">
+	<div class="werk-hero__copy">
+		<h1 id="_top" data-page-title>{data.hero?.title}</h1>
+		<p class="werk-lead">Werk is a Claude Code plugin. It turns any folder into a workspace with stages, checks and a journal.</p>
+		<p>Software, design, video and photos each get a kit. A small program named <code>ws</code> keeps the work in order.</p>
+		<div class="werk-buttons">
+			<a class="werk-button werk-button--primary" href="/docs/first-five-minutes/">Start in five minutes</a>
+			<a class="werk-button" href="/docs/">Read the docs</a>
+		</div>
+		<Cmd label="Install in a terminal" lines={['claude plugin marketplace add werk-dev/werk', 'claude plugin install werk@werk']} />
+		<p class="werk-note">Needs Python 3.9 or newer on macOS or Linux.</p>
+	</div>
+	<HeroBench />
+</div>

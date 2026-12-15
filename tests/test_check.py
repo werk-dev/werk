@@ -417,6 +417,20 @@ class CheckTest(TmpCase):
             self.assertFalse(os.path.exists(os.path.join(self.run_dir, "check.md")), kwargs)
         self.assertTrue(err.endswith("Next: ws check 01_spec alpha --pass 'looks right'\n"), err)
 
+    def test_lock_refusal_comes_after_the_scripts_ran(self):
+        # docs/troubleshooting.md and docs/commands/check.md say so: a retry runs the scripts again
+        import fcntl
+
+        marker = os.path.join(self.ws, "ran.txt")
+        self.add_script("writes", 'open(%r, "a").write("x")' % marker)
+        for attempt in (1, 2):
+            with mock.patch.object(fcntl, "flock", side_effect=OSError(9, "Bad file descriptor")):
+                code, _, err = self.check()
+            self.assertEqual(code, 2)
+            self.assertTrue(err.startswith("Could not lock the workspace. Why: "), err)
+            self.assertEqual(read(marker), "x" * attempt)
+            self.assertFalse(os.path.exists(os.path.join(self.run_dir, "check.md")))
+
     def test_kit_scripts_only_for_an_installed_kit(self):
         plugin = os.path.realpath(make_tmp())
         put(os.path.join(plugin, "kits", "evil", "checks", "01_spec.py"), script('print("evil ran")'))

@@ -1,0 +1,24 @@
+---
+const kits = [
+	{ id: 'blank', name: 'Blank', text: 'Stages that you choose, for any work that repeats.' },
+	{ id: 'software', name: 'Software', text: 'A change to a code repository, from a spec to a pull request.' },
+	{ id: 'design', name: 'Design', text: 'A screen and its look, from a brief to a review.' },
+	{ id: 'video', name: 'Video', text: 'One video at a time, from your own clips.' },
+	{ id: 'photo', name: 'Photo', text: 'A shoot, from the originals to exported pictures.' },
+];
+---
+
+<section class="werk-section" id="kits">
+	<h2>Five kits in the box.</h2>
+	<p class="werk-intro">A kit is a set of stages, checks and tools for one kind of work. You pick one when you run <code>/werk:new</code>.</p>
+	<ul class="werk-kits">
+		{kits.map((kit) => (
+			<li class="werk-card" style={`--werk-chip: var(--werk-chip-${kit.id})`}>
+				<span class="werk-chip" aria-hidden="true"></span>
+				<h3>{kit.name}</h3>
+				<p>{kit.text}</p>
+				<a href={`/docs/kits/${kit.id}/`}>Read about the {kit.name.toLowerCase()} kit</a>
+			</li>
+		))}
+	</ul>
+</section>

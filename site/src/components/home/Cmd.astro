@@ -1,0 +1,38 @@
+---
+// A command block: what you type. The copy button copies the lines as they are, with no prompt sign.
+const { lines, label } = Astro.props;
+---
+
+<div class="werk-cmd">
+	{label && <p class="werk-block-label">{label}</p>}
+	<div class="werk-cmd__body">
+		<pre><code>{lines.join('\n')}</code></pre>
+		<span class="sr-only" role="status" aria-live="polite" data-status></span>
+		<button type="button" class="werk-copy" data-copy={lines.join('\n')} aria-label={`Copy: ${lines.join(', ')}`}>Copy</button>
+	</div>
+</div>
+
+<script>
+	for (const button of document.querySelectorAll<HTMLButtonElement>('.werk-copy')) {
+		button.addEventListener('click', async () => {
+			// The button's name is fixed, so the result is announced through the status region beside it.
+			const status = button.parentElement!.querySelector<HTMLElement>('[data-status]')!;
+			try {
+				await navigator.clipboard.writeText(button.dataset.copy ?? '');
+				button.textContent = 'Copied';
+				status.textContent = 'Copied to the clipboard.';
+			} catch {
+				// No clipboard access: select the command so the person can copy it by hand.
+				const code = button.parentElement?.querySelector('code');
+				if (code) window.getSelection()?.selectAllChildren(code);
+				const key = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Command+C' : 'Ctrl+C';
+				button.textContent = `Press ${key}`;
+				status.textContent = `Could not copy. The command is selected. Press ${key} to copy it.`;
+			}
+			setTimeout(() => {
+				button.textContent = 'Copy';
+				status.textContent = '';
+			}, 1600);
+		});
+	}
+</script>

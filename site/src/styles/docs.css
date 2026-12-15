@@ -1,0 +1,172 @@
+/* The docs: header, sidebar, content column, table of contents, asides, inline code and focus. */
+:root {
+	--werk-radius-small: 4px;
+	--werk-radius: 8px;
+	--werk-radius-large: 12px;
+}
+
+::selection {
+	background: var(--werk-violet-low);
+	color: var(--werk-ink);
+}
+
+:focus-visible {
+	outline: 2px solid var(--werk-violet);
+	outline-offset: 2px;
+}
+
+body {
+	background: var(--sl-color-black);
+	color: var(--sl-color-gray-1);
+	font-size: var(--sl-text-body);
+	line-height: var(--sl-line-height);
+}
+
+/* Header: paper ground and a 1px line below. */
+header.header {
+	border-bottom: 1px solid var(--werk-line);
+	background: var(--werk-paper);
+}
+
+/* Sidebar */
+.sidebar-pane {
+	border-inline-end: 1px solid var(--werk-line);
+	background: var(--sl-color-bg-sidebar);
+}
+:root:not([data-theme='light']) .sidebar-pane {
+	background: var(--werk-paper);
+}
+.sidebar-content {
+	font-size: 0.906rem;
+	line-height: 1.55;
+}
+.sidebar-content summary,
+.sidebar-content .large {
+	font-size: 0.906rem;
+	font-weight: 650;
+	color: var(--werk-ink);
+}
+.sidebar-content a {
+	color: var(--werk-muted);
+	border-radius: 0 var(--werk-radius) var(--werk-radius) 0;
+}
+.sidebar-content a:hover {
+	color: var(--werk-ink);
+}
+.sidebar-content a[aria-current='page'] {
+	background: var(--werk-violet-low);
+	color: var(--werk-violet);
+	font-weight: 650;
+	box-shadow: inset 3px 0 0 var(--werk-violet);
+}
+:root:not([data-theme='light']) .sidebar-content a[aria-current='page'] {
+	color: var(--werk-ink);
+}
+
+/* Content */
+.sl-markdown-content:not(:has(> .werk-home)) {
+	max-width: 70ch;
+}
+.sl-markdown-content :is(h1, h2, h3, h4) {
+	font-weight: 700;
+	letter-spacing: -0.015em;
+	color: var(--werk-ink);
+}
+.sl-markdown-content h2 {
+	margin-top: 3rem;
+	margin-bottom: 1rem;
+	padding-top: 2rem;
+	border-top: 1px solid var(--werk-line);
+}
+.sl-markdown-content h2:first-child {
+	border-top: 0;
+	padding-top: 0;
+}
+.sl-markdown-content h3 {
+	margin-top: 2rem;
+}
+.sl-markdown-content strong {
+	font-weight: 650;
+}
+.sl-markdown-content a:not(.sl-link-button) {
+	color: var(--werk-violet);
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+}
+.sl-markdown-content a:not(.sl-link-button):hover {
+	text-decoration-thickness: 2px;
+}
+.sl-markdown-content li {
+	margin-top: 0.4em;
+}
+[data-page-title],
+h1#_top {
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	color: var(--werk-ink);
+}
+
+/* Inline code */
+.sl-markdown-content :not(pre) > code {
+	background: var(--werk-panel);
+	border: 0;
+	border-radius: var(--werk-radius-small);
+	padding: 0.1em 0.35em;
+	font-size: 0.92em;
+	color: var(--werk-ink);
+}
+
+/* Table of contents */
+starlight-toc,
+.right-sidebar-panel {
+	font-size: 0.906rem;
+}
+.right-sidebar {
+	border-inline-start: 1px solid var(--werk-line);
+}
+starlight-toc a[aria-current='true'] {
+	color: var(--werk-violet);
+	font-weight: 650;
+}
+
+/* Asides: a bar on the left, no icon circle. */
+.starlight-aside {
+	background: var(--werk-panel);
+	border: 0;
+	border-inline-start: 4px solid var(--werk-violet);
+	border-radius: var(--werk-radius-large);
+}
+.starlight-aside--tip {
+	border-inline-start-color: var(--werk-marigold);
+}
+.starlight-aside--caution,
+.starlight-aside--danger {
+	border-inline-start-color: var(--werk-reopen);
+}
+.starlight-aside__icon {
+	display: none;
+}
+
+/* Tables */
+.sl-markdown-content table {
+	border-collapse: collapse;
+}
+.sl-markdown-content :is(th, td) {
+	border: 1px solid var(--werk-line);
+	padding: 0.5rem 0.75rem;
+}
+.sl-markdown-content th {
+	background: var(--werk-panel);
+}
+
+/* Kit page title chip, set by the PageTitle override. */
+.werk-kit-chip {
+	display: inline-block;
+	width: 0.7em;
+	height: 0.7em;
+	margin-inline-end: 0.5rem;
+	border-radius: var(--werk-radius-small);
+	background: var(--werk-chip);
+	vertical-align: baseline;
+}

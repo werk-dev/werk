@@ -1,0 +1,21 @@
+---
+// A hand-built workspace panel. The stamps land on the first two stages in turn.
+const stages = [
+	{ name: '01_gather', state: 'pass' },
+	{ name: '02_draft', state: 'pass' },
+	{ name: '03_finish', state: 'open' },
+];
+---
+
+<div class="werk-bench" role="img" aria-label="A workspace with three stages. Two have passed their check. The third is open.">
+	<p class="werk-bench__title">first-workspace/</p>
+	<p class="werk-bench__sub">stages/</p>
+	<ul>
+		{stages.map((stage, index) => (
+			<li class={`werk-stage werk-stage--${stage.state}`} style={`--i: ${index}`}>
+				<span class="werk-stage__name">{stage.name}</span>
+				<span class="werk-stage__mark">{stage.state}</span>
+			</li>
+		))}
+	</ul>
+</div>

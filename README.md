@@ -1,8 +1,8 @@
 # Werk
 
-Werk is a Claude Code plugin. It builds and checks agent workspaces.
+Werk is a Claude Code plugin. It builds agent workspaces and checks the work done in them.
 
-A workspace is a folder of numbered stages. Each stage has a contract and a check. Kits give you a starting point for a kind of work. Version 0.4.0 ships the blank, software, design, video and photo kits. The software kit needs git; `gh` is optional. `ws` itself never opens a network connection, but the kit's `05_ship` check script runs `gh`. A check script exits 0 (pass), 1 (fail), 3 (partial pass) or 4 (a person decides). See [the plugin README](plugins/werk/README.md).
+A workspace is a folder of numbered stages. Each stage has a contract and a check. Kits give you a starting point for a kind of work. Version 0.5.0 ships the blank, software, design, video and photo kits.
 
 ## Install
 
@@ -11,12 +11,28 @@ claude plugin marketplace add werk-dev/werk
 claude plugin install werk@werk
 ```
 
-Inside a Claude Code session the plugin puts `ws` on the path. It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 0.4.0.
+Inside a Claude Code session the plugin puts `ws` on the path. It needs Python 3.9 or newer on macOS or Linux. Windows is not supported.
+
+## Start
+
+Start with [the first five minutes](docs/first-five-minutes.md). It takes you from an install to a first run.
+
+## Docs
+
+[The docs](docs/index.md) have a page for every command, skill, kit and rule. When something fails, read [Troubleshooting](docs/troubleshooting.md). The [plugin README](plugins/werk/README.md) is the short summary that ships with the plugin.
 
 ## Remove
 
-Uninstall the plugin in Claude Code, then delete the block between `<!-- werk:start -->` and `<!-- werk:end -->` in your instruction file and the `# werk:start` block in .gitignore. The workspace folders are plain files and stay.
+See [Removing Werk](docs/removing-werk.md).
 
 ## Credits
 
 See [CREDITS.md](CREDITS.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Security
+
+See [SECURITY.md](SECURITY.md).

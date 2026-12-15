@@ -1,0 +1,22 @@
+---
+const steps = [
+	{ name: 'Stages', text: 'Each stage is a folder with a CONTEXT.md. That file is the contract of the stage.', href: '/docs/first-five-minutes/#build-a-workspace' },
+	{ name: 'Runs', text: 'A run is one pass of the work through the stages. ws make run never replaces one.', href: '/docs/commands/make/' },
+	{ name: 'Checks', text: 'ws check writes the verdict of a stage for a run. It writes a pass or a fail, or waits for a person. A pass locks the run folder. A reopen writes fail: reopened and unlocks it.', href: '/docs/commands/check/' },
+	{ name: 'Journal', text: 'When a session ends, Werk adds a line to the journal. A note can say where the next one starts.', href: '/docs/commands/journal/' },
+];
+---
+
+<section class="werk-section" id="how">
+	<h2>How a workspace works.</h2>
+	<p class="werk-intro">A workspace is a folder of numbered stages. Each stage has a contract that says what it reads and writes.</p>
+	<ol class="werk-steps">
+		{steps.map((step, index) => (
+			<li>
+				<span class="werk-step__number">{index + 1}</span>
+				<h3><a href={step.href}>{step.name}</a></h3>
+				<p>{step.text}</p>
+			</li>
+		))}
+	</ol>
+</section>

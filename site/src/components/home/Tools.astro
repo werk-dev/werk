@@ -1,0 +1,46 @@
+---
+const skills = [
+	['new', 'build a workspace with you'],
+	['adopt', 'take over an icm-architect workspace'],
+	['make', 'add a stage, run, check, decision or skill'],
+	['status', 'show where the work stands'],
+	['review', 'record your verdict on an artifact'],
+	['doctor', 'report what is wrong or weak'],
+	['learn', 'keep one lesson from a correction'],
+	['tools', 'check that the tools a kit needs are installed'],
+];
+const commands = [
+	['new', 'build a workspace from a plan file, or adopt one'],
+	['make', 'make a stage, run, check, decision or skill'],
+	['check', 'write the verdict of a stage for a run'],
+	['doctor', 'report what stops or weakens a workspace'],
+	['brief', 'write NOW.md and print the status'],
+	['journal', 'add a line to the journal'],
+	['guard', 'the hook that refuses a few kinds of writes'],
+	['help', 'list the commands'],
+	['version', 'print the Werk version'],
+];
+---
+
+<section class="werk-section" id="tools">
+	<h2>Skills to talk to, commands to run.</h2>
+	<p class="werk-intro">You start a skill by typing <code>/werk:&lt;name&gt;</code> in Claude Code. Claude runs the <code>ws</code> commands for you.</p>
+	<div class="werk-lists">
+		<div>
+			<h3>Skills</h3>
+			<ul>
+				{skills.map(([name, text]) => (
+					<li><a href={`/docs/skills/${name}/`}><code>/werk:{name}</code></a><span>{text}</span></li>
+				))}
+			</ul>
+		</div>
+		<div>
+			<h3>Commands</h3>
+			<ul>
+				{commands.map(([name, text]) => (
+					<li><a href={`/docs/commands/${name}/`}><code>ws {name}</code></a><span>{text}</span></li>
+				))}
+			</ul>
+		</div>
+	</div>
+</section>

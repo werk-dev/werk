@@ -1,0 +1,62 @@
+/* A command and its output look different: you type the first, Werk prints the second. */
+
+/* Command block: sh. A marigold bar on the top edge says you type this. */
+.expressive-code .frame.is-terminal {
+	--ec-brdCol: transparent;
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--werk-radius-large);
+}
+.expressive-code .frame.is-terminal::before {
+	content: '';
+	position: absolute;
+	inset: 0 0 auto 0;
+	height: 4px;
+	background: var(--werk-marigold);
+	z-index: 1;
+}
+.expressive-code .frame.is-terminal .header {
+	display: none;
+}
+.expressive-code .frame.is-terminal pre {
+	background: var(--werk-code);
+	border: 0;
+	border-radius: var(--werk-radius-large);
+	padding-top: 4px;
+}
+.expressive-code .frame.is-terminal pre code,
+.expressive-code .frame.is-terminal .ec-line .code {
+	color: var(--werk-code-text);
+}
+
+/* Output block: text. A printout, with a dashed edge and no copy button. */
+.expressive-code .frame:has(pre[data-language='text']) {
+	--ec-brdCol: transparent;
+	border-radius: var(--werk-radius-large);
+}
+.expressive-code .frame:has(pre[data-language='text']) pre {
+	background: var(--werk-print);
+	border: 1px dashed var(--werk-line-strong);
+	border-radius: var(--werk-radius-large);
+}
+.expressive-code .frame:has(pre[data-language='text']) pre code,
+.expressive-code .frame:has(pre[data-language='text']) .ec-line .code,
+.expressive-code .frame:has(pre[data-language='text']) .ec-line .code span {
+	color: var(--werk-ink) !important;
+}
+.expressive-code .frame:has(pre[data-language='text']) .copy {
+	display: none;
+}
+
+/* A focus ring on the dark command panel: marigold keeps 3:1 or more in both themes (violet does not in light). */
+.expressive-code button:focus-visible {
+	outline: 2px solid var(--werk-marigold);
+	outline-offset: 2px;
+}
+
+/* Any other block keeps a quiet panel. */
+.expressive-code .frame:not(.is-terminal):not(:has(pre[data-language='text'])) pre {
+	background: var(--werk-code);
+	border: 0;
+	border-radius: var(--werk-radius-large);
+}

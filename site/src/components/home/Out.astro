@@ -1,0 +1,9 @@
+---
+// An output block: what Werk prints. A printout, with no copy button.
+const { label } = Astro.props;
+---
+
+<div class="werk-out">
+	{label && <p class="werk-block-label">{label}</p>}
+	<pre><code><slot /></code></pre>
+</div>

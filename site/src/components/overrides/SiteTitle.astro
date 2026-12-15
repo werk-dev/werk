@@ -1,0 +1,23 @@
+---
+import Stair from '../Stair.astro';
+const { siteTitleHref } = Astro.locals.starlightRoute;
+---
+
+<a href={siteTitleHref} class="werk-title" aria-label="Werk, home">
+	<Stair size={28} />
+	<span translate="no">werk</span>
+</a>
+
+<style>
+	.werk-title {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.6rem;
+		color: var(--werk-ink);
+		text-decoration: none;
+		font-size: 1.4rem;
+		font-weight: 800;
+		letter-spacing: -0.02em;
+		line-height: 1;
+	}
+</style>

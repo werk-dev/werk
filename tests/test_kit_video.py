@@ -251,6 +251,13 @@ class VideoKitDataTest(unittest.TestCase):
                 self.assertIn("A failed check is fixed at its cause; then render.py runs again and writes the next "
                               "version. A render or a record is never edited, renamed or deleted.", check)
 
+    def test_readme_draft_steps_check_04_assemble(self):
+        with open(os.path.join(PLUGIN, "README.md"), encoding="utf-8") as handle:
+            readme = handle.read()
+        video = readme.split("- Video:", 1)[1].split("- Photo:", 1)[0]
+        self.assertIn("ws check 04_assemble <run>", video[video.index("render.py"):])
+
+
 class VideoKitBuildTest(TmpCase):
     def built(self, layout):
         base = os.path.realpath(make_tmp())

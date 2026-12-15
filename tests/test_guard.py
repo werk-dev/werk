@@ -14,6 +14,7 @@ ARCHIVE = "WERK-GUARD: _archive files are not edited"
 PASSED = "WERK-GUARD: this run has passed"
 CHECK = "WERK-GUARD: only ws check writes check.md"
 NO_RUN = "WERK-GUARD: no run named "
+ORIGINALS = "WERK-GUARD: originals/ is protected"
 
 
 class GuardTest(TmpCase):
@@ -802,6 +803,76 @@ class RecursiveRemoveGuardTest(TmpCase):
         alias = os.path.join(os.path.dirname(root), "alias to ws")
         os.symlink(ws, alias)
         self.assertTrue(self.reason(ws, "rm -rf %s/" % shlex_quote(alias), ws).startswith(PROTECTED + "."))
+
+    def test_recursive_rm_above_a_linked_target_table(self):
+        """originals/ links outside: a folder above where it points holds the originals."""
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, tmp = self.build_linked_originals(layout)
+                outside = os.path.join(tmp, "outside")
+                par = os.path.join(outside, "par")
+                refused = [
+                    "rm -rf %s" % shlex_quote(par),
+                    "rm -rf %s" % shlex_quote(outside),
+                    'rm -r -f "%s/"' % par,
+                    "cd %s && rm -rf par" % shlex_quote(outside),
+                    "rm -fr %s" % shlex_quote(os.path.join(par, "..", "par")),
+                    "rm -rf %s" % shlex_quote(os.path.join(par, "orig")),
+                    "rm -rf originals",
+                    "rm -rf .",
+                    "rm -rf %s" % shlex_quote(ws),
+                ]
+                for cmd in refused:
+                    with self.subTest(cmd=cmd):
+                        self.assertTrue(self.reason(ws, cmd, ws).startswith(ORIGINALS + "."), cmd)
+                allowed = [
+                    "rm -rf %s" % shlex_quote(os.path.join(outside, "sibling")),
+                    "rm %s" % shlex_quote(os.path.join(par, "note.txt")),
+                    "rm -rf %s" % shlex_quote(os.path.join(tmp, "beside")),
+                ]
+                for cmd in allowed:
+                    with self.subTest(cmd=cmd):
+                        self.assertEqual(self.reason(ws, cmd, ws), "", cmd)
+
+    def test_recursive_rm_above_a_missing_target(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, tmp = self.build_linked_originals(layout)
+                par = os.path.join(tmp, "outside", "par")
+                os.rmdir(os.path.join(par, "orig"))
+                self.assertFalse(os.path.exists(os.path.join(ws, "originals")))
+                cmd = "rm -rf %s" % shlex_quote(par)
+                self.assertTrue(self.reason(ws, cmd, ws).startswith(ORIGINALS + "."), cmd)
+
+    def test_recursive_rm_above_a_target_inside_the_workspace(self):
+        """originals/ links to media/orig inside the workspace: rm -r of media deletes the originals."""
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, root, sub = make_workspace(layout, stages=("01_brief",), protected=["originals"])
+                media = os.path.join(ws, "media")
+                os.makedirs(os.path.join(media, "orig"))
+                os.makedirs(os.path.join(ws, "media2"))
+                with open(os.path.join(media, "note.txt"), "w", encoding="utf-8") as handle:
+                    handle.write("x")
+                os.symlink(os.path.join(media, "orig"), os.path.join(ws, "originals"))
+                for cmd in ("rm -rf media", "rm -rf media/"):
+                    with self.subTest(cmd=cmd):
+                        self.assertTrue(self.reason(ws, cmd, ws).startswith(ORIGINALS + "."), cmd)
+                for cmd in ("rm -rf media2", "rm media/note.txt"):
+                    with self.subTest(cmd=cmd):
+                        self.assertEqual(self.reason(ws, cmd, ws), "", cmd)
+
+    def build_linked_originals(self, layout):
+        """A workspace whose protected originals/ links to <tmp>/outside/par/orig."""
+        ws, root, sub = make_workspace(layout, stages=("01_brief",), protected=["originals"])
+        tmp = os.path.dirname(root)
+        par = os.path.join(tmp, "outside", "par")
+        for folder in ("orig", os.path.join("..", "sibling"), os.path.join("..", "..", "beside")):
+            os.makedirs(os.path.normpath(os.path.join(par, folder)))
+        with open(os.path.join(par, "note.txt"), "w", encoding="utf-8") as handle:
+            handle.write("x")
+        os.symlink(os.path.join(par, "orig"), os.path.join(ws, "originals"))
+        return ws, tmp
 
 
 if __name__ == "__main__":

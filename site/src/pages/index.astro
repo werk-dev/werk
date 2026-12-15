@@ -1,0 +1,33 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Footer from '../components/home/Footer.astro';
+import HowItWorks from '../components/home/HowItWorks.astro';
+import InstallCta from '../components/home/InstallCta.astro';
+import Kits from '../components/home/Kits.astro';
+import Rules from '../components/home/Rules.astro';
+import RunDemo from '../components/home/RunDemo.astro';
+import Tools from '../components/home/Tools.astro';
+import '../styles/home.css';
+---
+
+<StarlightPage
+	hasSidebar={false}
+	frontmatter={{
+		title: 'Werk',
+		description: 'A Claude Code plugin that gives any folder stages, checks and a journal.',
+		template: 'splash',
+		tableOfContents: false,
+		pagefind: false,
+		hero: { title: 'Give your agent a workbench.' },
+	}}
+>
+	<div class="werk-home not-content">
+		<RunDemo />
+		<HowItWorks />
+		<Kits />
+		<Rules />
+		<Tools />
+		<InstallCta />
+		<Footer />
+	</div>
+</StarlightPage>

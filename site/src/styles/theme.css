@@ -1,0 +1,108 @@
+/* Colour tokens, the Starlight mapping and the type scale. System fonts only: the site loads no font. */
+:root {
+	--werk-paper: #14122b;
+	--werk-panel: #1d1a3b;
+	--werk-line: #332f5a;
+	--werk-line-strong: #6e6994;
+	--werk-ink: #f2f0fd;
+	--werk-muted: #ada8cf;
+	--werk-violet: #ae9fff;
+	--werk-violet-low: #2c2560;
+	--werk-marigold: #ffc94a;
+	--werk-pass: #5bd49a;
+	--werk-reopen: #ff9a6b;
+	--werk-code: #0d0b20;
+	--werk-code-text: #edebfa;
+	--werk-code-muted: #a29dc6;
+	--werk-print: #1a1834;
+	--werk-on-violet: #14122b;
+	--werk-chip-blank: #c9c4e6;
+	--werk-chip-software: #7f6af0;
+	--werk-chip-design: #ff8fb1;
+	--werk-chip-video: #3bb3c9;
+	--werk-chip-photo: #ffc229;
+
+	--sl-color-accent-low: #2c2560;
+	--sl-color-accent: #ae9fff;
+	--sl-color-accent-high: #e7e2ff;
+	--sl-color-white: #f2f0fd;
+	--sl-color-gray-1: #e4e1f7;
+	--sl-color-gray-2: #ada8cf;
+	--sl-color-gray-3: #8a85b0;
+	--sl-color-gray-4: #6e6994;
+	--sl-color-gray-5: #332f5a;
+	--sl-color-gray-6: #1d1a3b;
+	--sl-color-black: #14122b;
+	--sl-color-bg-nav: #14122b;
+	--sl-color-bg-sidebar: #14122b;
+	--sl-color-hairline: #332f5a;
+	--sl-color-hairline-light: #332f5a;
+	--sl-color-hairline-shade: #332f5a;
+}
+
+:root[data-has-sidebar] {
+	--sl-content-width: 46rem;
+}
+
+:root[data-theme='light'] {
+	--werk-paper: #faf9ff;
+	--werk-panel: #f0eefb;
+	--werk-line: #dad6ee;
+	--werk-line-strong: #8c87ae;
+	--werk-ink: #1d1a3b;
+	--werk-muted: #5a5580;
+	--werk-violet: #4f35d2;
+	--werk-violet-low: #e7e2ff;
+	--werk-marigold: #ffc229;
+	--werk-pass: #16794a;
+	--werk-reopen: #b23f12;
+	--werk-code: #1d1a3b;
+	--werk-print: #fffdf5;
+	--werk-on-violet: #faf9ff;
+	--werk-chip-software: #4f35d2;
+
+	--sl-color-accent-low: #e7e2ff;
+	--sl-color-accent: #4f35d2;
+	--sl-color-accent-high: #2e1f8a;
+	--sl-color-white: #1d1a3b;
+	--sl-color-gray-1: #2a2650;
+	--sl-color-gray-2: #5a5580;
+	--sl-color-gray-3: #76719c;
+	--sl-color-gray-4: #8c87ae;
+	--sl-color-gray-5: #dad6ee;
+	--sl-color-gray-6: #f0eefb;
+	--sl-color-gray-7: #f5f4fd;
+	--sl-color-black: #faf9ff;
+	--sl-color-bg-nav: #faf9ff;
+	--sl-color-bg-sidebar: #f0eefb;
+	--sl-color-hairline: #dad6ee;
+	--sl-color-hairline-light: #dad6ee;
+	--sl-color-hairline-shade: #dad6ee;
+}
+
+:root {
+	--sl-font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+	--sl-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+	--sl-text-body: 1.0625rem;
+	--sl-text-h1: 2.594rem;
+	--sl-text-h2: 2.0625rem;
+	--sl-text-h3: 1.656rem;
+	--sl-text-h4: 1.3125rem;
+	--sl-text-code: 0.906rem;
+	--sl-line-height: 1.7;
+	--sl-line-height-headings: 1.2;
+	--sl-nav-height: 4rem;
+	--sl-sidebar-width: 17rem;
+	--sl-content-width: 70rem;
+
+	--werk-space-1: 4px;
+	--werk-space-2: 8px;
+	--werk-space-3: 12px;
+	--werk-space-4: 16px;
+	--werk-space-5: 24px;
+	--werk-space-6: 32px;
+	--werk-space-7: 48px;
+	--werk-space-8: 64px;
+	--werk-space-9: 96px;
+	--werk-space-10: 128px;
+}

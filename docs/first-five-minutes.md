@@ -1,0 +1,104 @@
+---
+title: First five minutes
+---
+
+This page takes you from an install to a first run in a new workspace.
+
+## Example
+
+With Werk installed, you get a workspace with one run in it. First make a folder and start Claude Code in it. Type these lines in a terminal:
+
+```sh
+mkdir first-workspace
+cd first-workspace
+claude
+```
+
+Type these two lines in the Claude Code session:
+
+```sh
+/werk:new
+/werk:make
+```
+
+On a test machine, `/werk:new`, `/werk:make` and `ws doctor` took 23 seconds of machine time in total. Reading and typing time is extra.
+
+## Install
+
+Type these two lines in a terminal. They are `claude plugin` commands, not commands inside a session.
+
+```sh
+claude plugin marketplace add werk-dev/werk
+claude plugin install werk@werk
+```
+
+The plugin works from the next session you start. Inside a session it puts the `ws` program on the path.
+
+## Build a workspace
+
+Make an empty folder, start Claude Code in it and type `/werk:new`. Say you want the blank kit.
+
+Claude asks a few questions about the work that repeats. It proposes one to three stages, and you keep, drop or rename each one. It shows a preview of the files and builds only after you say yes.
+
+The build is `ws new`. For three stages named Gather, Draft and Finish it prints the files it wrote:
+
+```text
+.gitignore
+AGENTS.md
+CLAUDE.md
+CONTEXT.md
+NOW.md
+_meta/workspace.json
+_shared/preferences.md
+_shared/setup-answers.md
+_shared/werk.md
+_tools/index.py
+_tools/links.py
+stages/01_gather/CONTEXT.md
+stages/02_draft/CONTEXT.md
+stages/03_finish/CONTEXT.md
+Next: ws doctor
+```
+
+Each stage folder holds a `CONTEXT.md`, the contract of that stage. Claude fills in its steps with you, one stage at a time.
+
+## Start a run
+
+A run is one pass of the work through the stages. Type `/werk:make` and say you want a run.
+
+Claude proposes a short name, such as `first-draft`, and runs `ws make run first-draft`. It prints the new run folder in the first stage:
+
+```text
+stages/01_gather/output/first-draft
+```
+
+`ws make` never replaces a run. A name that is taken gets this answer:
+
+```text
+A run named <slug> already exists. Why: ws make never replaces a run. Next: ws make run <another slug>
+```
+
+## Check the workspace
+
+`ws doctor` reports what stops or weakens the workspace. `/werk:new` runs it right after the build, before you fill in the stage contracts. `/werk:make` runs it as its last step. Both show you the result. You can ask Claude to run it at any time:
+
+```sh
+ws doctor
+```
+
+A healthy new workspace prints this:
+
+```text
+Healthy.
+[not enabled] No journal yet: ws journal records each session and where the next one starts
+0 stop work, 0 weaken it, 1 not enabled
+```
+
+The `not enabled` line is not a fault. It goes away once a session ends in the workspace and the journal has an entry.
+
+## Limits
+
+- Werk runs on macOS and Linux. Windows is not supported.
+- `ws` needs Python 3.9 or newer.
+- Werk needs Claude Code. claude.ai refuses plugins that have a `bin/` folder.
+- `ws` is on the path only inside a Claude Code session.

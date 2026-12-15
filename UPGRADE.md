@@ -2,6 +2,10 @@
 
 Werk has no upgrade command. Each version gets one section here with exact steps.
 
+## 0.4 to 0.5
+
+Nothing to do. The guard now refuses `rm -r` of any folder that holds the target of a protected link. The documentation is in `docs/`.
+
 ## 0.3 to 0.4
 
 Nothing to do. A protected folder that is a link is now protected where it points. A reopen now prints one line on stdout.

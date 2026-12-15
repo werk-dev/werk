@@ -316,7 +316,8 @@ def _target_refusal(ws, config, path):
 def _removal_refusal(ws, config, path):
     # type: (str, dict, str) -> Optional[str]
     """rm with a recursive flag on path: refused when path, by identity, is the workspace entry of
-    a protected folder (a real folder or a link) or a folder above it."""
+    a protected folder (a real folder or a link) or a folder above it; for a link, also where it
+    points or a folder above that, inside the workspace or not (by spelling when gone)."""
     full = os.path.realpath(path)
     name = os.path.basename(path)
     judged = [full]
@@ -327,7 +328,7 @@ def _removal_refusal(ws, config, path):
         place = os.path.join(ws, entry_name)
         if not entry_name or not os.path.lexists(place):
             continue
-        ups = _ancestors(place)
+        ups = _ancestors(place) + _ancestors(os.path.realpath(place))
         for candidate in judged:
             if any(up == candidate or (os.path.exists(up) and _same(up, candidate)) for up in ups):
                 return _refuse("%s/ is protected" % entry_name, "it is on the protected list of this workspace",

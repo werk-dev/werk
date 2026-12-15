@@ -1,6 +1,8 @@
 # Werk plugin
 
-Werk builds and runs agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work. Version 0.4.0 ships the blank, software, design, video and photo kits.
+Werk builds and runs agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work. Version 0.5.0 ships the blank, software, design, video and photo kits.
+
+Full documentation: the docs/ folder of the repository, and https://getwerk.dev once the site is live.
 
 Werk needs Claude Code. claude.ai refuses plugins that have a `bin/` folder.
 
@@ -13,7 +15,7 @@ claude plugin install werk@werk
 
 ## Using ws
 
-Inside a Claude Code session the plugin puts `ws` on the path; the launcher re-starts itself with `python3 -I`, so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 0.4.0.
+Inside a Claude Code session the plugin puts `ws` on the path; the launcher re-starts itself with `python3 -I`, so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 0.5.0.
 
 NOW.md is rebuilt by `ws brief`, `ws check` and `ws journal`.
 
@@ -85,7 +87,7 @@ Each kit ignores its linked folder, the folders in its `rendered` list, and, as 
   1. Link the clips again: `ln -s "<folder>" footage`.
   2. The stage passed, so it is locked: `ws check 05_render <run> --reopen '<words>'` (`04_assemble` for a draft).
   3. Run `python3 -I _tools/render.py full <run>` (`draft` for a draft). It writes the next version, v2 after v1.
-  4. Run `ws check 05_render <run>`.
+  4. Run `ws check 05_render <run>` (`ws check 04_assemble <run>` for a draft).
 
   `clips.py` makes a survey again with no reopen.
 - Photo: `originals`, `renders/`, `exports/`, `edited/` and `_scratch/` are ignored. A fresh checkout has the briefs, the manifest, the picks, `edits.md`, the contact sheet files and the records, not the thumbnails, the exports or the edited files. To make them again:

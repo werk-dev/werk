@@ -1,0 +1,501 @@
+/* The home page. Everything sits under .werk-home so the docs styles do not meet it. */
+.werk-home {
+	--werk-measure: 60ch;
+	color: var(--werk-ink);
+	font-size: 1.0625rem;
+	line-height: 1.55;
+}
+.werk-home * {
+	box-sizing: border-box;
+}
+.werk-home :is(h1, h2, h3, p, ul, ol, pre) {
+	margin: 0;
+	padding: 0;
+}
+.werk-home ul,
+.werk-home ol {
+	list-style: none;
+}
+.werk-home code {
+	font-family: var(--sl-font-mono);
+	font-size: 0.92em;
+	background: var(--werk-panel);
+	border-radius: 4px;
+	padding: 0.1em 0.35em;
+}
+.werk-home a {
+	color: var(--werk-violet);
+	text-underline-offset: 3px;
+}
+.werk-home a:hover {
+	text-decoration-thickness: 2px;
+}
+
+/* Hero */
+.werk-hero {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: var(--werk-space-7);
+	padding-block: var(--werk-space-8) var(--werk-space-7);
+	align-items: center;
+}
+.werk-hero__copy {
+	display: grid;
+	gap: var(--werk-space-4);
+	justify-items: start;
+}
+.werk-hero h1 {
+	font-size: clamp(2.6rem, 6vw, 4.0625rem);
+	line-height: 1;
+	font-weight: 800;
+	letter-spacing: -0.03em;
+	color: var(--werk-ink);
+	max-width: 14ch;
+}
+.werk-lead {
+	font-size: 1.3125rem;
+	line-height: 1.4;
+	color: var(--werk-muted);
+	max-width: 34ch;
+}
+.werk-hero__copy p:not(.werk-lead):not(.werk-note):not(.werk-block-label) {
+	max-width: var(--werk-measure);
+}
+.werk-note,
+.werk-caption {
+	font-size: 0.8125rem;
+	line-height: 1.5;
+	color: var(--werk-muted);
+}
+.werk-caption {
+	margin-top: var(--werk-space-4);
+	max-width: 70ch;
+}
+
+/* Buttons */
+.werk-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--werk-space-3);
+	align-items: center;
+	margin-block: var(--werk-space-2);
+}
+.werk-home a.werk-button {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+	padding: 0.5rem 1.25rem;
+	border: 1px solid var(--werk-line-strong);
+	border-radius: 8px;
+	color: var(--werk-ink);
+	font-weight: 650;
+	text-decoration: none;
+}
+.werk-home a.werk-button:hover {
+	background: var(--werk-panel);
+}
+.werk-home a.werk-button--primary {
+	background: var(--werk-violet);
+	border-color: var(--werk-violet);
+	color: var(--werk-on-violet);
+}
+.werk-home a.werk-button--primary:hover {
+	background: var(--werk-violet);
+	filter: brightness(1.08);
+}
+.werk-home a.werk-link {
+	font-weight: 650;
+}
+
+/* Command and output blocks */
+.werk-block-label {
+	font-size: 0.8125rem;
+	color: var(--werk-muted);
+	margin-bottom: var(--werk-space-2);
+}
+.werk-cmd,
+.werk-out {
+	width: 100%;
+	min-width: 0;
+}
+.werk-cmd__body {
+	position: relative;
+	border-radius: 12px;
+	background: var(--werk-code);
+	overflow: hidden;
+}
+.werk-cmd__body::before {
+	content: '';
+	position: absolute;
+	inset: 0 0 auto 0;
+	height: 4px;
+	background: var(--werk-marigold);
+}
+.werk-home .werk-cmd pre {
+	padding: 1.25rem 1.25rem 0.75rem;
+	overflow-x: auto;
+}
+.werk-home .werk-cmd pre code {
+	background: none;
+	padding: 0;
+	color: var(--werk-code-text);
+	font-size: 0.906rem;
+	line-height: 1.65;
+	white-space: pre;
+}
+.werk-cmd__body {
+	display: flex;
+	flex-direction: column;
+}
+.werk-copy {
+	align-self: flex-end;
+	margin: 0 0.75rem 0.75rem;
+	min-height: 2rem;
+	padding: 0.2rem 0.75rem;
+	border: 1px solid var(--werk-code-muted);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--werk-code-text);
+	font: inherit;
+	font-size: 0.8125rem;
+	cursor: pointer;
+}
+.werk-copy:focus-visible {
+	outline: 2px solid var(--werk-marigold);
+	outline-offset: 2px;
+}
+.werk-cmd pre:focus-visible {
+	outline: 2px solid var(--werk-marigold);
+	outline-offset: -4px;
+}
+.werk-copy:hover {
+	background: rgba(255, 255, 255, 0.1);
+}
+.werk-home .werk-out pre {
+	padding: 1rem 1.25rem;
+	background: var(--werk-print);
+	border: 1px dashed var(--werk-line-strong);
+	border-radius: 12px;
+	overflow-x: auto;
+}
+.werk-home .werk-out pre code {
+	background: none;
+	padding: 0;
+	color: var(--werk-ink);
+	font-size: 0.906rem;
+	line-height: 1.65;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.werk-pass {
+	color: var(--werk-pass);
+	font-weight: 700;
+}
+
+/* The workspace panel with its stamps */
+.werk-bench {
+	padding: var(--werk-space-5);
+	background: var(--werk-panel);
+	border: 1px solid var(--werk-line);
+	border-radius: 12px;
+	font-family: var(--sl-font-mono);
+	font-size: 0.906rem;
+}
+.werk-bench__title {
+	font-weight: 700;
+	color: var(--werk-ink);
+}
+.werk-bench__sub {
+	color: var(--werk-muted);
+	margin-bottom: var(--werk-space-3);
+}
+.werk-bench ul {
+	display: grid;
+	gap: var(--werk-space-3);
+	padding-inline-start: var(--werk-space-4);
+	border-inline-start: 1px solid var(--werk-line-strong);
+}
+.werk-stage {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--werk-space-3);
+	min-height: 3.25rem;
+	padding: 0.5rem 0.9rem;
+	border: 1px solid var(--werk-line-strong);
+	border-radius: 8px;
+	background: var(--werk-paper);
+	color: var(--werk-ink);
+}
+.werk-stage--open {
+	border-style: dashed;
+	color: var(--werk-muted);
+}
+.werk-stage__mark {
+	font-weight: 700;
+	padding: 0.15rem 0.6rem;
+	border-radius: 4px;
+	font-size: 0.8125rem;
+}
+.werk-stage--pass .werk-stage__mark {
+	background: var(--werk-marigold);
+	color: #1d1a3b;
+	transform: rotate(-3deg);
+	animation: werk-stamp 220ms ease-out both;
+	animation-delay: calc(400ms + var(--i) * 400ms);
+}
+.werk-stage--open .werk-stage__mark {
+	color: var(--werk-muted);
+	font-weight: 400;
+}
+@keyframes werk-stamp {
+	from {
+		opacity: 0;
+		transform: rotate(-3deg) scale(1.15);
+	}
+	to {
+		opacity: 1;
+		transform: rotate(-3deg) scale(1);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.werk-stage--pass .werk-stage__mark {
+		animation: none;
+	}
+}
+
+/* Sections */
+.werk-section {
+	padding-block: var(--werk-space-8);
+	border-top: 1px solid var(--werk-line);
+	display: grid;
+	gap: var(--werk-space-4);
+	justify-items: start;
+}
+.werk-section h2 {
+	font-size: 2.0625rem;
+	line-height: 1.2;
+	font-weight: 700;
+	letter-spacing: -0.015em;
+	color: var(--werk-ink);
+	max-width: 34ch;
+}
+.werk-intro {
+	max-width: var(--werk-measure);
+	color: var(--werk-muted);
+}
+.werk-section h3 {
+	font-size: 1.0625rem;
+	font-weight: 650;
+	line-height: 1.3;
+	color: var(--werk-ink);
+}
+
+/* See it run */
+.werk-demo {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: var(--werk-space-5);
+	width: 100%;
+	margin-top: var(--werk-space-3);
+	align-items: start;
+}
+.werk-demo__in {
+	display: grid;
+	gap: var(--werk-space-4);
+	min-width: 0;
+}
+
+/* How it works */
+.werk-steps {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: var(--werk-space-5);
+	width: 100%;
+	margin-top: var(--werk-space-3);
+}
+.werk-steps li {
+	display: grid;
+	gap: var(--werk-space-2);
+	align-content: start;
+}
+.werk-step__number {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: var(--werk-violet-low);
+	color: var(--werk-violet);
+	font-family: var(--sl-font-mono);
+	font-size: 0.8125rem;
+	font-weight: 700;
+}
+.werk-steps p {
+	color: var(--werk-muted);
+}
+
+/* Kits */
+.werk-kits {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: var(--werk-space-4);
+	width: 100%;
+	margin-top: var(--werk-space-3);
+}
+.werk-card {
+	display: grid;
+	gap: var(--werk-space-2);
+	align-content: start;
+	padding: var(--werk-space-5);
+	background: var(--werk-panel);
+	border-radius: 12px;
+}
+.werk-chip {
+	width: 20px;
+	height: 20px;
+	border-radius: 4px;
+	background: var(--werk-chip);
+}
+.werk-card p {
+	color: var(--werk-muted);
+	font-size: 0.906rem;
+	line-height: 1.5;
+}
+.werk-card a {
+	font-size: 0.906rem;
+	font-weight: 650;
+}
+
+/* Rules */
+.werk-rules {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: var(--werk-space-6);
+	width: 100%;
+	margin-top: var(--werk-space-3);
+	align-items: start;
+}
+.werk-rules ul {
+	display: grid;
+	gap: var(--werk-space-5);
+}
+.werk-rules li p {
+	color: var(--werk-muted);
+	margin-top: var(--werk-space-1);
+}
+.werk-rules h3 a {
+	color: var(--werk-ink);
+}
+
+/* Tools */
+.werk-lists {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: var(--werk-space-6);
+	width: 100%;
+	margin-top: var(--werk-space-3);
+}
+.werk-lists h3 {
+	margin-bottom: var(--werk-space-3);
+}
+.werk-lists li {
+	display: grid;
+	gap: 0;
+	padding-block: var(--werk-space-2);
+	border-top: 1px solid var(--werk-line);
+}
+.werk-lists li span {
+	color: var(--werk-muted);
+	font-size: 0.906rem;
+}
+.werk-lists li a {
+	justify-self: start;
+}
+.werk-lists li code {
+	background: none;
+	padding: 0;
+	font-weight: 650;
+	color: inherit;
+}
+
+/* Call to action */
+.werk-cta .werk-cmd {
+	max-width: 44rem;
+}
+
+/* Footer */
+.werk-footer {
+	display: grid;
+	gap: var(--werk-space-5);
+	padding-block: var(--werk-space-7) var(--werk-space-8);
+	border-top: 1px solid var(--werk-line);
+	font-size: 0.906rem;
+}
+.werk-footer__brand {
+	display: flex;
+	align-items: center;
+	gap: var(--werk-space-3);
+	color: var(--werk-muted);
+}
+.werk-footer ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--werk-space-2) var(--werk-space-5);
+}
+
+@media (min-width: 50rem) {
+	.werk-cmd__body {
+		display: block;
+	}
+	.werk-copy {
+		position: absolute;
+		top: 0.75rem;
+		right: 0.75rem;
+		margin: 0;
+	}
+	.werk-home .werk-cmd pre {
+		padding: 1.25rem 5.5rem 1rem 1.25rem;
+	}
+	.werk-hero {
+		grid-template-columns: 7fr 5fr;
+		gap: var(--werk-space-8);
+		padding-block: var(--werk-space-9) var(--werk-space-8);
+	}
+	.werk-section {
+		padding-block: var(--werk-space-9);
+	}
+	.werk-demo {
+		grid-template-columns: 1fr 1fr;
+	}
+	.werk-steps {
+		grid-template-columns: repeat(4, 1fr);
+		gap: var(--werk-space-6);
+	}
+	.werk-steps li {
+		position: relative;
+	}
+	.werk-steps li:not(:last-child) .werk-step__number::after {
+		content: '';
+		position: absolute;
+		top: 14px;
+		left: 36px;
+		right: calc(-1 * var(--werk-space-6) + 8px);
+		height: 1px;
+		background: var(--werk-line-strong);
+	}
+	.werk-kits {
+		grid-template-columns: repeat(3, 1fr);
+	}
+	.werk-rules {
+		grid-template-columns: 1fr 1fr;
+	}
+	.werk-lists {
+		grid-template-columns: 1fr 1fr;
+	}
+}
+@media (min-width: 72rem) {
+	.werk-kits {
+		grid-template-columns: repeat(5, 1fr);
+	}
+}

@@ -1,0 +1,19 @@
+---
+import Stair from '../Stair.astro';
+const repo = 'https://github.com/werk-dev/werk/blob/main/';
+---
+
+<footer class="werk-footer">
+	<div class="werk-footer__brand">
+		<Stair size={24} />
+		<p>Werk is open source, under the MIT license.</p>
+	</div>
+	<ul>
+		<li><a href="/docs/">Docs</a></li>
+		<li><a href="/docs/troubleshooting/">Troubleshooting</a></li>
+		<li><a href={repo + 'CREDITS.md'}>Credits</a></li>
+		<li><a href={repo + 'CONTRIBUTING.md'}>Contributing</a></li>
+		<li><a href={repo + 'SECURITY.md'}>Security</a></li>
+		<li><a href={repo + 'LICENSE'}>License</a></li>
+	</ul>
+</footer>
