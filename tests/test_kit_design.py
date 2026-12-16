@@ -310,7 +310,7 @@ BAD_REASONS = {
 }
 PLANTED = {("bad", "b-1280.png"): 1024, ("bad", "error-1280.png"): 1200}
 REVIEW_LINE = "review 03_pick/%s: open the side-by-side sheet, sheet.html in the 03_pick run folder"
-OLD_COMMIT = "8c75983"
+OLD_COMMIT = "97b3ba9"
 
 
 def git(args, cwd):

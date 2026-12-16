@@ -694,7 +694,7 @@ def copy_kit_sample(sample, ws):
         ["media.json"] if os.path.samefile(folder, sample) else []))
 
 
-OLD_COMMIT = "30aa77d"  # plugin 0.3.0: blank, software and design workspaces it built must stay Healthy
+OLD_COMMIT = "ec5ed39"  # plugin 0.3.0: blank, software and design workspaces it built must stay Healthy
 
 
 def tree(folder):

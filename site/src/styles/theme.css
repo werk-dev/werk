@@ -1,43 +1,43 @@
-/* Colour tokens, the Starlight mapping and the type scale. System fonts only: the site loads no font. */
+/* Colour tokens (Messing: Machined Brass + Warm Graphite), Starlight mapping and type scale. System fonts only. */
 :root {
-	--werk-paper: #14122b;
-	--werk-panel: #1d1a3b;
-	--werk-line: #332f5a;
-	--werk-line-strong: #6e6994;
-	--werk-ink: #f2f0fd;
-	--werk-muted: #ada8cf;
-	--werk-violet: #ae9fff;
-	--werk-violet-low: #2c2560;
-	--werk-marigold: #ffc94a;
-	--werk-pass: #5bd49a;
-	--werk-reopen: #ff9a6b;
-	--werk-code: #0d0b20;
-	--werk-code-text: #edebfa;
-	--werk-code-muted: #a29dc6;
-	--werk-print: #1a1834;
-	--werk-on-violet: #14122b;
-	--werk-chip-blank: #c9c4e6;
-	--werk-chip-software: #7f6af0;
-	--werk-chip-design: #ff8fb1;
-	--werk-chip-video: #3bb3c9;
-	--werk-chip-photo: #ffc229;
+	--werk-paper: #0c0b0a;
+	--werk-panel: #151412;
+	--werk-line: #272522;
+	--werk-line-strong: #57524a;
+	--werk-ink: #f5f3ee;
+	--werk-muted: #a39e93;
+	--werk-violet: #f59e0b;
+	--werk-violet-low: #2b210e;
+	--werk-marigold: #f59e0b;
+	--werk-pass: #4ade80;
+	--werk-reopen: #fb923c;
+	--werk-code: #070706;
+	--werk-code-text: #f5f3ee;
+	--werk-code-muted: #969084;
+	--werk-print: #151412;
+	--werk-on-violet: #0c0b0a;
+	--werk-chip-blank: #a39e93;
+	--werk-chip-software: #f5f3ee;
+	--werk-chip-design: #f59e0b;
+	--werk-chip-video: #38bdf8;
+	--werk-chip-photo: #34d399;
 
-	--sl-color-accent-low: #2c2560;
-	--sl-color-accent: #ae9fff;
-	--sl-color-accent-high: #e7e2ff;
-	--sl-color-white: #f2f0fd;
-	--sl-color-gray-1: #e4e1f7;
-	--sl-color-gray-2: #ada8cf;
-	--sl-color-gray-3: #8a85b0;
-	--sl-color-gray-4: #6e6994;
-	--sl-color-gray-5: #332f5a;
-	--sl-color-gray-6: #1d1a3b;
-	--sl-color-black: #14122b;
-	--sl-color-bg-nav: #14122b;
-	--sl-color-bg-sidebar: #14122b;
-	--sl-color-hairline: #332f5a;
-	--sl-color-hairline-light: #332f5a;
-	--sl-color-hairline-shade: #332f5a;
+	--sl-color-accent-low: #2b210e;
+	--sl-color-accent: #f59e0b;
+	--sl-color-accent-high: #fde68a;
+	--sl-color-white: #f5f3ee;
+	--sl-color-gray-1: #e8e5dd;
+	--sl-color-gray-2: #a39e93;
+	--sl-color-gray-3: #857f74;
+	--sl-color-gray-4: #57524a;
+	--sl-color-gray-5: #272522;
+	--sl-color-gray-6: #151412;
+	--sl-color-black: #0c0b0a;
+	--sl-color-bg-nav: #0c0b0a;
+	--sl-color-bg-sidebar: #0c0b0a;
+	--sl-color-hairline: #272522;
+	--sl-color-hairline-light: #272522;
+	--sl-color-hairline-shade: #272522;
 }
 
 :root[data-has-sidebar] {
@@ -45,39 +45,39 @@
 }
 
 :root[data-theme='light'] {
-	--werk-paper: #faf9ff;
-	--werk-panel: #f0eefb;
-	--werk-line: #dad6ee;
-	--werk-line-strong: #8c87ae;
-	--werk-ink: #1d1a3b;
-	--werk-muted: #5a5580;
-	--werk-violet: #4f35d2;
-	--werk-violet-low: #e7e2ff;
-	--werk-marigold: #ffc229;
-	--werk-pass: #16794a;
-	--werk-reopen: #b23f12;
-	--werk-code: #1d1a3b;
-	--werk-print: #fffdf5;
-	--werk-on-violet: #faf9ff;
-	--werk-chip-software: #4f35d2;
+	--werk-paper: #faf9f6;
+	--werk-panel: #f2f0eb;
+	--werk-line: #e3e0d8;
+	--werk-line-strong: #857f74;
+	--werk-ink: #1a1917;
+	--werk-muted: #5d5952;
+	--werk-violet: #b45309;
+	--werk-violet-low: #fef3c7;
+	--werk-marigold: #e59400;
+	--werk-pass: #166534;
+	--werk-reopen: #c2410c;
+	--werk-code: #181715;
+	--werk-print: #fffdf8;
+	--werk-on-violet: #faf9f6;
+	--werk-chip-software: #1a1917;
 
-	--sl-color-accent-low: #e7e2ff;
-	--sl-color-accent: #4f35d2;
-	--sl-color-accent-high: #2e1f8a;
-	--sl-color-white: #1d1a3b;
-	--sl-color-gray-1: #2a2650;
-	--sl-color-gray-2: #5a5580;
-	--sl-color-gray-3: #76719c;
-	--sl-color-gray-4: #8c87ae;
-	--sl-color-gray-5: #dad6ee;
-	--sl-color-gray-6: #f0eefb;
-	--sl-color-gray-7: #f5f4fd;
-	--sl-color-black: #faf9ff;
-	--sl-color-bg-nav: #faf9ff;
-	--sl-color-bg-sidebar: #f0eefb;
-	--sl-color-hairline: #dad6ee;
-	--sl-color-hairline-light: #dad6ee;
-	--sl-color-hairline-shade: #dad6ee;
+	--sl-color-accent-low: #fef3c7;
+	--sl-color-accent: #b45309;
+	--sl-color-accent-high: #78350f;
+	--sl-color-white: #1a1917;
+	--sl-color-gray-1: #292724;
+	--sl-color-gray-2: #5d5952;
+	--sl-color-gray-3: #757067;
+	--sl-color-gray-4: #857f74;
+	--sl-color-gray-5: #e3e0d8;
+	--sl-color-gray-6: #f2f0eb;
+	--sl-color-gray-7: #f7f5f0;
+	--sl-color-black: #faf9f6;
+	--sl-color-bg-nav: #faf9f6;
+	--sl-color-bg-sidebar: #f2f0eb;
+	--sl-color-hairline: #e3e0d8;
+	--sl-color-hairline-light: #e3e0d8;
+	--sl-color-hairline-shade: #e3e0d8;
 }
 
 :root {
