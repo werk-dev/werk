@@ -336,23 +336,94 @@ def _removal_refusal(ws, config, path):
     return None
 
 
+_WRITE_TOOLS = frozenset((
+    "Write", "Edit",
+    "write", "edit",
+    "write_file", "edit_file", "replace_file_content", "multi_replace_file_content",
+))
+_SHELL_TOOLS = frozenset(("Bash", "bash", "shell", "exec_command", "run_command"))
+_PATCH_TOOLS = frozenset(("apply_patch",))
+_PATCH_FILE = re.compile(r"^\*\*\* (?:Update|Add|Delete|Move to) File:\s*(.+?)\s*$", re.M)
+
+
+def _is_antigravity(payload):
+    # type: (dict) -> bool
+    if os.environ.get("WERK_HARNESS") == "antigravity":
+        return True
+    return isinstance(payload.get("toolCall"), dict) or "hookEventName" in payload
+
+
+def _payload_cwd(payload):
+    # type: (dict) -> str
+    cwd = payload.get("cwd")
+    if isinstance(cwd, str) and cwd:
+        return cwd
+    workspaces = payload.get("workspacePaths")
+    if isinstance(workspaces, list) and workspaces and isinstance(workspaces[0], str) and workspaces[0]:
+        return workspaces[0]
+    return os.getcwd()
+
+
+def _extract_tool(payload):
+    # type: (dict) -> tuple
+    """(tool_name, tool_input dict) from Claude Code, Codex, Grok Build or Antigravity payloads."""
+    tool_call = payload.get("toolCall")
+    if isinstance(tool_call, dict):
+        name = tool_call.get("name") or ""
+        args = tool_call.get("args")
+        return name if isinstance(name, str) else "", args if isinstance(args, dict) else {}
+    name = payload.get("tool_name") or ""
+    args = payload.get("tool_input")
+    return name if isinstance(name, str) else "", args if isinstance(args, dict) else {}
+
+
+def _file_targets(tool_input, cwd):
+    # type: (dict, str) -> list
+    for key in ("file_path", "Path", "TargetFile", "path", "target_file"):
+        value = tool_input.get(key)
+        if isinstance(value, str) and value:
+            return [(value, cwd)]
+    return []
+
+
+def _shell_command(tool_input):
+    # type: (dict) -> str
+    for key in ("command", "CommandLine", "cmd"):
+        value = tool_input.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return ""
+
+
+def _patch_targets(tool_input, cwd):
+    # type: (dict, str) -> list
+    for key in ("input", "patch"):
+        text = tool_input.get(key)
+        if isinstance(text, str) and text:
+            return [(match.group(1), cwd) for match in _PATCH_FILE.finditer(text)]
+    return []
+
+
 def decide(payload):
     # type: (dict) -> Optional[str]
     """The refusal reason for a PreToolUse payload, or None."""
-    cwd = payload.get("cwd") or os.getcwd()
+    cwd = _payload_cwd(payload)
     ws = paths.find_workspace(cwd)
     if ws is None:
         return None
     config, problem = paths.read_config(ws)  # one read: the snapshot every check below uses
     if problem is not None:
         return None
-    tool = payload.get("tool_name", "")
-    tool_input = payload.get("tool_input") or {}
+    tool, tool_input = _extract_tool(payload)
     targets = []
-    if tool in ("Write", "Edit") and tool_input.get("file_path"):
-        targets.append((tool_input["file_path"], cwd))
-    elif tool == "Bash":
-        targets += shell.bash_targets(tool_input.get("command") or "", cwd)
+    cmd = ""
+    if tool in _WRITE_TOOLS:
+        targets += _file_targets(tool_input, cwd)
+    elif tool in _PATCH_TOOLS:
+        targets += _patch_targets(tool_input, cwd)
+    elif tool in _SHELL_TOOLS:
+        cmd = _shell_command(tool_input)
+        targets += shell.bash_targets(cmd, cwd)
     for target, base in targets:
         try:
             reason = _target_refusal(ws, config, os.path.join(base, os.path.expanduser(target)))
@@ -360,28 +431,35 @@ def decide(payload):
             continue
         if reason:
             return reason
-    if tool == "Bash":
-        for target, base in shell.recursive_removals(tool_input.get("command") or "", cwd):
+    if tool in _SHELL_TOOLS:
+        for target, base in shell.recursive_removals(cmd, cwd):
             try:
                 reason = _removal_refusal(ws, config, os.path.join(base, os.path.expanduser(target)))
             except (OSError, ValueError):
                 continue
             if reason:
                 return reason
-        return _command_refusal(config, tool_input.get("command") or "")
+        return _command_refusal(config, cmd)
     return None
 
 
 def run(stdin):
     # type: (object) -> int
     """ws guard: read the payload from stdin, print a deny or nothing. Always 0."""
+    payload = None
     try:
         payload = json.loads(stdin.read())
         reason = decide(payload) if isinstance(payload, dict) else None
     except Exception:
         return 0
+    antigravity = isinstance(payload, dict) and _is_antigravity(payload)
     if reason:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                                                 "permissionDecision": "deny",
-                                                 "permissionDecisionReason": reason}}))
+        if antigravity:
+            print(json.dumps({"decision": "deny", "reason": reason}))
+        else:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                                     "permissionDecision": "deny",
+                                                     "permissionDecisionReason": reason}}))
+    elif antigravity:
+        print("{}")
     return 0

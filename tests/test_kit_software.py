@@ -226,7 +226,7 @@ class SoftwareKitDataTest(unittest.TestCase):
     def test_new_md_stages_the_setup_by_name(self):
         text = read("new.md")
         self.assertIn('`git -C "<absolute path>" add -- werk .gitignore`', text)
-        self.assertIn("each instruction file the build changed (`CLAUDE.md`, `AGENTS.md`)", text)
+        self.assertIn("each instruction file the build changed (`CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`)", text)
         self.assertIn("never `git add -A`, never `git commit -a`", text)
         self.assertEqual(text.count("stage the setup by name"), 3)  # the rule, the first commit, the normal path
 

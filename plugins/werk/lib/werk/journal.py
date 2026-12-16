@@ -158,16 +158,23 @@ def last_next(ws):
     return ""
 
 
+def _event_from_data(data):
+    """hook_event_name or hookEventName from a parsed hook dict, or manual."""
+    if not isinstance(data, dict):
+        return "manual"
+    event = data.get("hook_event_name") or data.get("hookEventName")
+    return event if _is_event_name(event) else "manual"
+
+
 def _event(stdin):
-    """hook_event_name from JSON on stdin, or manual."""
+    """hook_event_name (or Antigravity hookEventName) from JSON on stdin, or manual."""
     try:
         if stdin.isatty():
             return "manual"
         data = json.loads(stdin.read())
     except (OSError, ValueError, RecursionError):
         return "manual"
-    event = data.get("hook_event_name") if isinstance(data, dict) else None
-    return event if _is_event_name(event) else "manual"
+    return _event_from_data(data)
 
 
 def _is_event_name(text):
@@ -196,8 +203,8 @@ def _refresh_now(ws):
         pass
 
 
-def run(ws, stdin, next_text, now):
-    # type: (str, object, object, datetime) -> int
+def run(ws, stdin, next_text, now, payload=None, antigravity=False):
+    # type: (str, object, object, datetime, object, bool) -> int
     """ws journal. now is the time of the entry; the command line passes the real one."""
     if next_text is not None:
         try:
@@ -207,13 +214,18 @@ def run(ws, stdin, next_text, now):
             return 1
         _refresh_now(ws)
         return 0
+    event = _event_from_data(payload) if payload is not None else _event(stdin)
     try:
-        append(ws, entry_line(ws, _event(stdin), now), now)
+        append(ws, entry_line(ws, event, now), now)
     except OSError:
+        if antigravity:
+            sys.stdout.write("{}\n")
         return 0
     try:
         mark_summary(ws)
     except OSError:
         pass
     _refresh_now(ws)
+    if antigravity:
+        sys.stdout.write("{}\n")
     return 0

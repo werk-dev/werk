@@ -1,0 +1,30 @@
+{
+  "werk": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./bin/ws-hook brief --hook",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|replace_file_content|multi_replace_file_content|run_command|Write|Edit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./bin/ws-hook guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./bin/ws-hook journal",
+        "timeout": 10
+      }
+    ]
+  }
+}

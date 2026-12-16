@@ -64,6 +64,10 @@ class _Page(HTMLParser):
         if tag == "link" and "href" in values and FETCHED_RELS & set(values.get("rel", "").lower().split()) \
                 and _outside(values["href"]):
             self.outside.append(values["href"])
+        if tag == "image":
+            for attr in ("href", "xlink:href"):
+                if attr in values and _outside(values[attr]):
+                    self.outside.append(values[attr])
         if "style" in values:
             self.outside += css_outside(values["style"])
         self._in_style = tag == "style"

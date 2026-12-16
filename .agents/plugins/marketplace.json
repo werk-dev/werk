@@ -1,0 +1,20 @@
+{
+  "name": "werk",
+  "interface": {
+    "displayName": "Werk"
+  },
+  "plugins": [
+    {
+      "name": "werk",
+      "source": {
+        "source": "local",
+        "path": "./plugins/werk"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

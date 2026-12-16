@@ -36,7 +36,7 @@ Without the plugin there is no `ws` program. Nothing writes a verdict any more. 
 
 The ignore block hides more than `NOW.md` and `_meta/journal/`. A kit adds its own lines. The photo kit hides `originals`, `renders/`, `exports/`, `edited/` and `_scratch/`. The video kit hides `footage`, `renders/` and `_scratch/`. The design kit hides `_scratch/`. The software kit hides `_review/`. A path that the plan protected is hidden too.
 
-If the workspace holds media, keep those lines in `.gitignore`. Delete only the two marks and the lines you no longer need. Or run `git status` before the next `git add`, and leave out what you do not want to commit. After step 3, git lists every hidden file as new. Delete them, commit them or ignore them.
+If the workspace holds media, keep those lines in `.gitignore`. Delete only the two marks and the lines you no longer need. Or run `git status -uall` before the next `git add`, and leave out what you do not want to commit. After step 3, git lists every hidden file as new. Delete them, commit them or ignore them.
 
 Werk may have made an instruction file itself. Delete such a file only if it is empty after step 2. Your own later instructions may be in it.
 

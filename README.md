@@ -1,17 +1,29 @@
 # Werk
 
-Werk is a Claude Code plugin. It builds agent workspaces and checks the work done in them.
+Werk builds agent workspaces and checks the work done in them. It supports Claude Code, Codex, Antigravity and Grok Build.
 
 A workspace is a folder of numbered stages. Each stage has a contract and a check. Kits give you a starting point for a kind of work. Version 0.5.0 ships the blank, software, design, video and photo kits.
 
 ## Install
 
-```
+### Claude Code
+
+```sh
 claude plugin marketplace add werk-dev/werk
 claude plugin install werk@werk
 ```
 
 Inside a Claude Code session the plugin puts `ws` on the path. It needs Python 3.9 or newer on macOS or Linux. Windows is not supported.
+
+### Codex, Antigravity and Grok Build
+
+Clone this repository and run the installer for your harness (or all three). It links `ws` into `~/.local/bin/ws` and wires the native manifests, skills, hooks and reviewer agent without overwriting existing files:
+
+```sh
+bash scripts/install.sh --all
+```
+
+Use `--codex`, `--antigravity` or `--grok` for one harness, `--dry-run` to preview, and `--uninstall` to remove the symlinks.
 
 ## Start
 

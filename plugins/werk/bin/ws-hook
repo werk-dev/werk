@@ -1,6 +1,16 @@
 #!/bin/sh
 # ws-hook: finds a Werk workspace from $PWD upward, stays silent when there is none.
+# For harnesses that run hooks from the plugin folder and pass cwd in stdin JSON
+# (Antigravity sets PLUGIN_ROOT, or WERK_HARNESS=antigravity), delegate straight to ws.
 cmd="$1"
+here=$(dirname "$0")
+if [ "$WERK_HARNESS" = "antigravity" ] || { [ -n "$PLUGIN_ROOT" ] && [ -z "$CLAUDE_PLUGIN_ROOT" ]; }; then
+  if ! command -v python3 >/dev/null 2>&1; then
+    printf '%s\n' '{}'
+    exit 0
+  fi
+  exec python3 -I "$here/ws" "$@"
+fi
 d="$PWD"
 found=""
 while :; do
@@ -13,5 +23,4 @@ if ! command -v python3 >/dev/null 2>&1; then
   if [ "$cmd" = "brief" ]; then printf '%s\n' "Werk: Python 3 is missing. Run /werk:tools."; fi
   exit 0
 fi
-here=$(dirname "$0")
 exec python3 -I "$here/ws" "$@"

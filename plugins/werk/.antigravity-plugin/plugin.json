@@ -1,0 +1,17 @@
+{
+  "name": "werk",
+  "displayName": "Werk",
+  "version": "0.5.0",
+  "description": "Build and run agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work.",
+  "author": {
+    "name": "werk-dev",
+    "url": "https://github.com/werk-dev/werk"
+  },
+  "homepage": "https://getwerk.dev",
+  "repository": "https://github.com/werk-dev/werk",
+  "suggestedPrompts": [
+    "Set up a new Werk workspace in this folder",
+    "Show where this Werk workspace stands",
+    "Run ws doctor on this workspace"
+  ]
+}

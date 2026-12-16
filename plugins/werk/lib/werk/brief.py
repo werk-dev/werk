@@ -188,8 +188,10 @@ def brief_text(ws, now=None):
     return body[:room].rsplit("\n", 1)[0] + "\n" + CUT_LINE + "\n" + ending
 
 
-def hook_json(text):
-    # type: (str) -> str
+def hook_json(text, antigravity=False):
+    # type: (str, bool) -> str
+    if antigravity:
+        return json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": text}}]})
     return json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
                                               "additionalContext": text}})
 
@@ -200,12 +202,14 @@ def _status_failed(error):
                       "%s: %s" % (type(error).__name__, error), "ws doctor")
 
 
-def run(ws, hook):
-    # type: (object, bool) -> int
+def run(ws, hook, antigravity=False):
+    # type: (object, bool, bool) -> int
     """ws brief. NOW.md is built and written under the workspace lock, never required: without
     it, the same as before. With hook, never fails and stays silent outside a workspace."""
     if hook:
         if ws is None:
+            if antigravity:
+                sys.stdout.write("{}\n")
             return 0
         try:
             with paths.locked(ws):  # as ws check and ws journal: the last writer has the latest state
@@ -219,9 +223,10 @@ def run(ws, hook):
                         write_now(ws, now)
                     except Exception:
                         pass
-            sys.stdout.write(hook_json(text) + "\n")
+            sys.stdout.write(hook_json(text, antigravity=antigravity) + "\n")
         except Exception:
-            pass
+            if antigravity:
+                sys.stdout.write("{}\n")
         return 0
     with paths.locked(ws):
         try:

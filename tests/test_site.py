@@ -93,6 +93,9 @@ def outside_faults(text):
         href = re.search(r"\bhref\s*=\s*[\"']?\s*(" + OUTSIDE + r"[^\s\"'>]*)", tag)
         if href and (not rel or any(word in FETCHED_RELS for word in rel.group(1).lower().split())):
             faults.append("a link to " + href.group(1))
+    for tag in re.findall(r"<image\b[^>]*>", text):
+        for found in re.finditer(r"\b(?:xlink:)?href\s*=\s*[\"']?\s*(" + OUTSIDE + r"[^\s\"'>]*)", tag):
+            faults.append("an svg image to " + found.group(1))
     for found in re.finditer(r"url\(\s*[\"']?\s*" + OUTSIDE + r"[^\s\"')]*", text):
         faults.append("a request in " + found.group(0))
     for found in re.finditer(r"@import\b[^;\n]*", text):
@@ -239,9 +242,14 @@ class SiteTest(unittest.TestCase):
             with self.subTest(file=os.path.relpath(path, SITE)):
                 self.assertNotRegex(text, r"@font-face|@import|fonts\.(googleapis|gstatic)|<script[^>]+src=|<link[^>]+href=\"https?:")
                 self.assertEqual(outside_faults(text), [])
-                for url in re.findall(r"https?://[^\s'\"`)<]+", text):
-                    self.assertTrue(url.startswith(("https://github.com/werk-dev/werk", "https://getwerk.dev", "http://www.w3.org/2000/svg",
-                                                "https://github.com/withastro/starlight")), url)
+                for match in re.finditer(r"https?://[^\s'\"`)<]+", text):
+                    url = match.group(0)
+                    if url.startswith("https://github.com/withastro/starlight"):
+                        line = text[text.rfind("\n", 0, match.start()) + 1:text.find("\n", match.end())]
+                        self.assertRegex(line.lstrip(), r"^(?://|/\*|\*)", url)
+                    else:
+                        self.assertTrue(url.startswith(("https://github.com/werk-dev/werk", "https://getwerk.dev",
+                                                        "http://www.w3.org/2000/svg")), url)
 
     def test_source_check_finds_a_request_to_another_host(self):
         planted = {
@@ -256,6 +264,8 @@ class SiteTest(unittest.TestCase):
             "an @import": '@import "x.css";',
             "an @import url": "@import url(//fonts.example/x.css);",
             "a srcset": '<img srcset="//cdn.example/x.png 1x">',
+            "an svg image href": '<svg><image href="//cdn.example/x.png" /></svg>',
+            "an svg image xlink": '<svg><image xlink:href="https://cdn.example/x.png" /></svg>',
         }
         for name, text in planted.items():
             with self.subTest(fault=name):
@@ -280,6 +290,8 @@ class SiteTest(unittest.TestCase):
             "an @import in a style": '<style>@import url("https://fonts.example/x.css");</style>',
             "a url() in a style attribute": '<p style="background: url(https://cdn.example/x.png)">x</p>',
             "a srcset": '<img srcset="/a.png 1x, //cdn.example/b.png 2x">',
+            "an svg image href": '<svg><image href="//cdn.example/x.png" /></svg>',
+            "an svg image xlink": '<svg><image xlink:href="https://cdn.example/x.png" /></svg>',
         }
         for name, html in planted.items():
             with self.subTest(fault=name), tempfile.TemporaryDirectory() as root:

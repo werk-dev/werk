@@ -34,9 +34,15 @@ claude plugin install werk@werk
 
 The plugin works from the next session you start. Inside a session it puts the `ws` program on the path.
 
+For Codex, Antigravity or Grok Build, clone the repository and run `bash scripts/install.sh --all` (or pass `--codex`, `--antigravity` or `--grok`). That links `ws` into your user bin folder and wires the native plugin, hooks and skills for each harness.
+
 ## Build a workspace
 
-Make an empty folder, start Claude Code in it and type `/werk:new`. Say you want the blank kit.
+Pick the path that matches your folder.
+
+### New project (empty folder)
+
+Make an empty folder, start Claude Code in it and type `/werk:new`. Say you want the blank kit, or name design, video or photo.
 
 Claude asks a few questions about the work that repeats. It proposes one to three stages, and you keep, drop or rename each one. It shows a preview of the files and builds only after you say yes.
 
@@ -61,6 +67,23 @@ Next: ws doctor
 ```
 
 Each stage folder holds a `CONTEXT.md`, the contract of that stage. Claude fills in its steps with you, one stage at a time.
+
+### Existing code repository
+
+Open your git repository in Claude Code and type `/werk:new`. Claude picks [the software kit](kits/software.md) by default.
+
+```sh
+cd my-project
+claude
+```
+
+Werk creates a new branch (`werk-workspace`) when the repository already has a commit. It places the workspace in a `werk/` folder at the top of the repository. It appends one marked block to `AGENTS.md` or `CLAUDE.md` and one to `.gitignore`. None of your existing code or earlier lines change.
+
+Claude asks for your test and lint commands, checks them once, commits the `werk/` setup and opens a setup pull request. After that, every small fix uses the small lane and every feature runs through `01_spec` to `05_ship`.
+
+### Existing workspace
+
+If a folder already follows the icm-architect layout, start Claude Code there and type `/werk:adopt`. Werk adds `_meta/workspace.json` and a `.gitignore` block, and leaves your stages and outputs untouched. See [/werk:adopt](skills/adopt.md).
 
 ## Start a run
 

@@ -1,5 +1,6 @@
 import argparse
 import datetime
+import json
 import os
 import sys
 
@@ -53,6 +54,45 @@ def build_parser():
 def _workspace_here():
     """The workspace at or above the current folder, or None."""
     return paths.find_workspace(os.getcwd())
+
+
+def _read_hook_payload(stdin):
+    """Read optional JSON hook payload from stdin when it is not a tty; returns a dict or None."""
+    try:
+        if stdin.isatty():
+            return None
+        raw = stdin.read()
+        if not raw or not raw.strip():
+            return None
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def _is_antigravity_payload(payload):
+    if os.environ.get("WERK_HARNESS") == "antigravity":
+        return True
+    if os.environ.get("PLUGIN_ROOT") and not os.environ.get("CLAUDE_PLUGIN_ROOT"):
+        return True
+    return isinstance(payload, dict) and ("hookEventName" in payload or "workspacePaths" in payload)
+
+
+def _workspace_from_payload(payload):
+    if isinstance(payload, dict):
+        cwd = payload.get("cwd")
+        if isinstance(cwd, str) and cwd:
+            ws = paths.find_workspace(cwd)
+            if ws is not None:
+                return ws
+        workspaces = payload.get("workspacePaths")
+        if isinstance(workspaces, list):
+            for entry in workspaces:
+                if isinstance(entry, str) and entry:
+                    ws = paths.find_workspace(entry)
+                    if ws is not None:
+                        return ws
+    return _workspace_here()
 
 
 def _no_workspace():
@@ -109,17 +149,31 @@ def _dispatch(parser, args):
     if args.command == "journal":
         from werk import journal
 
-        ws = _workspace_here()
+        if args.next is not None:
+            ws = _workspace_here()
+            if ws is None:
+                return _no_workspace()
+            return journal.run(ws, sys.stdin, args.next, datetime.datetime.now())
+        payload = _read_hook_payload(sys.stdin)
+        antigravity = _is_antigravity_payload(payload)
+        ws = _workspace_from_payload(payload)
         if ws is None:
-            return 0 if args.next is None else _no_workspace()
-        return journal.run(ws, sys.stdin, args.next, datetime.datetime.now())
+            if antigravity:
+                sys.stdout.write("{}\n")
+            return 0
+        return journal.run(ws, sys.stdin, None, datetime.datetime.now(), payload=payload, antigravity=antigravity)
     if args.command == "brief":
         from werk import brief
 
+        if args.hook:
+            payload = _read_hook_payload(sys.stdin)
+            antigravity = _is_antigravity_payload(payload)
+            ws = _workspace_from_payload(payload)
+            return brief.run(ws, True, antigravity=antigravity)
         ws = _workspace_here()
-        if ws is None and not args.hook:
+        if ws is None:
             return _no_workspace()
-        return brief.run(ws, args.hook)
+        return brief.run(ws, False)
     if args.command == "new":
         from werk import scaffold
 
