@@ -2,10 +2,11 @@
 import os
 import sys
 
-# A bare `ws` starts without -I, so PYTHONPATH and the current folder could shadow modules:
-# start again isolated before anything else is imported.
-if not sys.flags.isolated:
-    os.execv(sys.executable, [sys.executable, "-I", os.path.realpath(__file__)] + sys.argv[1:])
+# A bare `ws` starts without -I -B, so PYTHONPATH could shadow modules and
+# Python could write __pycache__ inside a cached plugin directory (breaking
+# Codex plugin content hashes): start again isolated with bytecode disabled.
+if not sys.flags.isolated or not sys.flags.dont_write_bytecode:
+    os.execv(sys.executable, [sys.executable, "-I", "-B", os.path.realpath(__file__)] + sys.argv[1:])
 
 # -I drops the script folder from sys.path, so add the plugin lib folder here.
 sys.path.insert(

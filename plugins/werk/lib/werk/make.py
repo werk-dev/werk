@@ -170,7 +170,7 @@ def make_decision(ws, title):
         _write(path, _render(ws, "decision.md", number=number, title=title,
                              title_json=json.dumps(title, ensure_ascii=False)))
         try:
-            result = subprocess.run([sys.executable, "-I", INDEXER, folder], cwd=ws,
+            result = subprocess.run([sys.executable, "-I", "-B", INDEXER, folder], cwd=ws,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         except OSError as error:
             return path, _index_failed(str(error), folder)

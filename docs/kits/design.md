@@ -76,7 +76,7 @@ The three others are [Nothing is deleted](../rules/nothing-is-deleted.md), [Only
 
 - `python3` (required): the Werk program runs on it. macOS `brew install python`, Linux `sudo apt install python3`, Windows `winget install Python.Python.3`.
 - `browser` (optional): screenshots; without one the person saves them and the verdict says partial. macOS `brew install --cask google-chrome`, Linux `sudo apt install chromium`, Windows `winget install Google.Chrome`.
-- `design plugin` (optional): critique, accessibility and copy notes in 05_review. macOS `claude plugin marketplace add anthropics/knowledge-work-plugins && claude plugin install design@knowledge-work-plugins`, Linux `claude plugin marketplace add anthropics/knowledge-work-plugins && claude plugin install design@knowledge-work-plugins`, Windows `claude plugin marketplace add anthropics/knowledge-work-plugins && claude plugin install design@knowledge-work-plugins`.
+- `design plugin` (optional): optional Claude Code plugin for critique, accessibility and copy notes in 05_review. macOS `claude plugin marketplace add anthropics/knowledge-work-plugins && claude plugin install design@knowledge-work-plugins`, Linux `claude plugin marketplace add anthropics/knowledge-work-plugins && claude plugin install design@knowledge-work-plugins`, Windows `claude plugin marketplace add anthropics/knowledge-work-plugins && claude plugin install design@knowledge-work-plugins`.
 
 ## Files it adds
 

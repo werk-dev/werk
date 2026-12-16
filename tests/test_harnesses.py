@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -180,6 +181,34 @@ class MultiHarnessGuardTest(TmpCase):
         self.assertIn("footage/ is protected",
                       guard.decide({"tool_name": "bash", "cwd": ws,
                                     "tool_input": {"command": "rm -rf footage"}}) or "")
+
+    def test_ws_and_hook_never_write_bytecode_into_plugin_dir(self):
+        ws, _, _ = make_workspace("root")
+        plugin_copy = os.path.join(make_tmp(), "plugin")
+        shutil.copytree(PLUGIN, plugin_copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        env = {
+            "PATH": os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", ""),
+            "HOME": os.environ.get("HOME", ""),
+        }
+        hook = os.path.join(plugin_copy, "bin", "ws-hook")
+        ws_bin = os.path.join(plugin_copy, "bin", "ws")
+
+        hook_run = subprocess.run([hook, "brief", "--hook"], cwd=ws, env=env, input="{}",
+                                  capture_output=True, text=True)
+        self.assertEqual(hook_run.returncode, 0, hook_run.stderr)
+
+        cli_run = subprocess.run([ws_bin, "brief"], cwd=ws, env=env, capture_output=True, text=True)
+        self.assertEqual(cli_run.returncode, 0, cli_run.stderr)
+
+        doc_run = subprocess.run([ws_bin, "doctor"], cwd=ws, env=env, capture_output=True, text=True)
+        self.assertIn(doc_run.returncode, (0, 1), doc_run.stderr)
+
+        bytecode = []
+        for base, dirs, files in os.walk(plugin_copy):
+            if "__pycache__" in dirs:
+                bytecode.append(os.path.join(base, "__pycache__"))
+            bytecode.extend(os.path.join(base, name) for name in files if name.endswith(".pyc"))
+        self.assertEqual(bytecode, [])
 
 
 class InstallerScriptTest(TmpCase):

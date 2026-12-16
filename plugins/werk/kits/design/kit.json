@@ -64,7 +64,7 @@
       "name": "design plugin",
       "probe": "grep -qs '\"design@knowledge-work-plugins\"' \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json\"",
       "required": false,
-      "reason": "critique, accessibility and copy notes in 05_review",
+      "reason": "optional Claude Code plugin for critique, accessibility and copy notes in 05_review",
       "install": {
         "macos": "claude plugin marketplace add anthropics/knowledge-work-plugins && claude plugin install design@knowledge-work-plugins",
         "linux": "claude plugin marketplace add anthropics/knowledge-work-plugins && claude plugin install design@knowledge-work-plugins",

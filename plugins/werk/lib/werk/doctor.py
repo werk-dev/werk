@@ -113,7 +113,7 @@ def _links(ws, config):
     script = os.path.join(VENDOR, "links.py")  # never the workspace copy: doctor runs no workspace code
     skips = [os.path.basename(str(entry).strip("/")) for entry in config.get("protected", [])]
     skips += [run for run in runs.runs(ws) if run != runs.UNNAMED and runs.is_finished(ws, run)]
-    args = [sys.executable, "-I", script, ws]
+    args = [sys.executable, "-I", "-B", script, ws]
     for name in skips:
         if name:
             args += ["--skip", name]

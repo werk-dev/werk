@@ -60,7 +60,7 @@ def _command(stage, run, *placeholders):
 def _run_script(ws, path, folder):
     """Run one script. Returns (exit code or None when it could not start, last printed line)."""
     try:
-        result = subprocess.run([sys.executable, "-I", path, ws, folder], cwd=ws,
+        result = subprocess.run([sys.executable, "-I", "-B", path, ws, folder], cwd=ws,
                                 capture_output=True, text=True, errors="replace")
     except OSError as error:
         sys.stderr.write("%s: %s\n" % (os.path.basename(path), error))

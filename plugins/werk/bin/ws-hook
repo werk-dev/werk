@@ -9,7 +9,7 @@ if [ "$WERK_HARNESS" = "antigravity" ] || { [ -n "$PLUGIN_ROOT" ] && [ -z "$CLAU
     printf '%s\n' '{}'
     exit 0
   fi
-  exec python3 -I "$here/ws" "$@"
+  exec python3 -I -B "$here/ws" "$@"
 fi
 d="$PWD"
 found=""
@@ -23,4 +23,4 @@ if ! command -v python3 >/dev/null 2>&1; then
   if [ "$cmd" = "brief" ]; then printf '%s\n' "Werk: Python 3 is missing. Run /werk:tools."; fi
   exit 0
 fi
-exec python3 -I "$here/ws" "$@"
+exec python3 -I -B "$here/ws" "$@"

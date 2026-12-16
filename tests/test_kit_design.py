@@ -202,7 +202,7 @@ class DesignKitDataTest(unittest.TestCase):
         tool = [t for t in kit_json()["tools"] if t["name"] == "design plugin"][0]
         self.assertFalse(tool["required"])
         self.assertEqual(tool["probe"], PROBE)
-        self.assertEqual(tool["reason"], "critique, accessibility and copy notes in 05_review")
+        self.assertEqual(tool["reason"], "optional Claude Code plugin for critique, accessibility and copy notes in 05_review")
         self.assertEqual(tool["install"], {system: MARKETPLACE + " && " + INSTALL
                                            for system in ("macos", "linux", "windows")})
         text = read("new.md")
