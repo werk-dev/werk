@@ -5,11 +5,11 @@ import Out from './Out.astro';
 
 <section class="werk-section" id="run">
 	<h2>See it run.</h2>
-	<p class="werk-intro">Three lines start Claude Code in a new folder. Two lines in the session give you a workspace with one run.</p>
+	<p class="werk-intro">Make a folder, start your coding agent there, and run two skills to create a workspace with one run.</p>
 	<div class="werk-demo">
 		<div class="werk-demo__in">
-			<Cmd label="In a terminal" lines={['mkdir first-workspace', 'cd first-workspace', 'claude']} />
-			<Cmd label="In the Claude Code session" lines={['/werk:new', '/werk:make']} />
+			<Cmd label="In a terminal" lines={['mkdir first-workspace', 'cd first-workspace']} />
+			<Cmd label="In your agent session" lines={['/werk:new', '/werk:make']} />
 		</div>
 		<Out label="ws doctor prints">
 <span class="werk-pass">Healthy.</span>

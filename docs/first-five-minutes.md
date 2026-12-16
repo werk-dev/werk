@@ -2,19 +2,18 @@
 title: First five minutes
 ---
 
-This page takes you from an install to a first run in a new workspace.
+This page takes you from zero to a working Werk workspace in Claude Code, Codex, Antigravity or Grok Build.
 
 ## Example
 
-With Werk installed, you get a workspace with one run in it. First make a folder and start Claude Code in it. Type these lines in a terminal:
+Make a folder in your terminal and open your coding agent there:
 
 ```sh
 mkdir first-workspace
 cd first-workspace
-claude
 ```
 
-Type these two lines in the Claude Code session:
+Start Claude Code, Codex, Antigravity or Grok Build in that folder, then start a workspace and a first run in your agent session (use `/werk:new` in Claude Code or Grok Build, `$werk:new` in Codex, or `/new` in Antigravity):
 
 ```sh
 /werk:new
@@ -25,29 +24,53 @@ On a test machine, `/werk:new`, `/werk:make` and `ws doctor` took 23 seconds of 
 
 ## Install
 
-Type these two lines in a terminal. They are `claude plugin` commands, not commands inside a session.
+Pick whichever way you prefer.
+
+### Option 1: Paste one prompt into your agent
+
+Open Claude Code, Codex, Antigravity or Grok Build and paste this line:
+
+```text
+Read https://getwerk.dev/start.md and install Werk for this harness.
+```
+
+Your agent checks Python 3.9+, installs Werk for your harness, and tells you what to type next.
+
+### Option 2: Run one line in your terminal
+
+```sh
+curl -fsSL https://getwerk.dev/install.sh | sh
+```
+
+This installs `ws` into `~/.local/bin/ws` and configures every supported harness found on your machine.
+
+### Manual harness commands
+
+If you prefer to install one harness by hand, run its command in a terminal and restart your agent session:
 
 ```sh
 claude plugin marketplace add werk-dev/werk
 claude plugin install werk@werk
 ```
 
-The plugin works from the next session you start. Inside a session it puts the `ws` program on the path.
-
-### Using Werk in other harnesses
-
-Werk ships native plugin manifests and hooks for Claude Code, Codex, Antigravity and Grok Build. Each harness starts skills with its own syntax:
-
-| Harness | How to install | How to run skills |
+| Harness | Manual install | How to run skills |
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add werk-dev/werk` then `claude plugin install werk@werk` | `/werk:new`, `/werk:make`, `/werk:status` |
 | Codex | `codex plugin marketplace add werk-dev/werk` then `codex plugin add werk@werk` | `$werk:new` or pick from `/skills` (slash `/` is built-in commands only) |
-| Antigravity | Clone repo and run `bash scripts/install.sh --antigravity` | `/new`, `/make`, `/status` or ask by name |
-| Grok Build | Clone repo and run `bash scripts/install.sh --grok` | `/werk:new` or `/new` |
+| Antigravity | `git clone https://github.com/werk-dev/werk ~/.werk && bash ~/.werk/scripts/install.sh --antigravity` | `/new`, `/make`, `/status` or ask by name |
+| Grok Build | `git clone https://github.com/werk-dev/werk ~/.werk && bash ~/.werk/scripts/install.sh --grok` | `/werk:new` or `/new` |
 
-For Codex, Antigravity and Grok Build, also link `plugins/werk/bin/ws` into `~/.local/bin/ws` (which `scripts/install.sh` does for you) so the agent can run `ws` from any folder. Restart your agent session after installing.
+In Codex, click Approve once when prompted to trust the Werk hooks in your next session.
 
-The examples below show `/werk:new` and `/werk:make`. Replace those with `$werk:new` in Codex or `/new` in Antigravity.
+## Starter prompts for every kit
+
+You do not need to memorize flags or setup answers. Open your agent in a folder and paste one of these starter prompts:
+
+- **Software (code repository or new app):** `Set up Werk here using the software kit. Ask for my test and lint commands, then guide me through my first feature from spec to pull request.`
+- **Design (screens and landing pages):** `Set up Werk here using the design kit for a landing page. Make three visual drafts with mobile and desktop screenshots so I can pick one.`
+- **Video (short videos from clips):** `Set up Werk here using the video kit. Link my footage folder read-only, survey the clips, and build a storyboard contact sheet before rendering.`
+- **Photo (photo shoots and exports):** `Set up Werk here using the photo kit. Link my originals folder read-only, generate a cull contact sheet, and guide me to final exports.`
+- **Blank (any repeating workflow):** `Set up Werk here using the blank kit for a weekly team update. Propose three simple stages with a check at the end of each one.`
 
 ## Build a workspace
 
@@ -55,11 +78,9 @@ Pick the path that matches your folder.
 
 ### New project (empty folder)
 
-Make an empty folder, start Claude Code in it and type `/werk:new`. Say you want the blank kit, or name design, video or photo.
+Make an empty folder, start your coding agent in it, and paste one of the starter prompts above (or run the `new` skill).
 
-Claude asks a few questions about the work that repeats. It proposes one to three stages, and you keep, drop or rename each one. It shows a preview of the files and builds only after you say yes.
-
-The build is `ws new`. For three stages named Gather, Draft and Finish it prints the files it wrote:
+Your agent asks a few short questions, shows a preview of the files, and builds only after you say yes. For three stages named Gather, Draft and Finish, `ws new` writes:
 
 ```text
 .gitignore
@@ -79,30 +100,25 @@ stages/03_finish/CONTEXT.md
 Next: ws doctor
 ```
 
-Each stage folder holds a `CONTEXT.md`, the contract of that stage. Claude fills in its steps with you, one stage at a time.
+Each stage folder holds a `CONTEXT.md`, the plain-English contract of that stage.
 
 ### Existing code repository
 
-Open your git repository in Claude Code and type `/werk:new`. Claude picks [the software kit](kits/software.md) by default.
+Open your git repository in your coding agent and run the `new` skill (or paste the Software starter prompt). Your agent picks [the software kit](kits/software.md) by default.
 
-```sh
-cd my-project
-claude
-```
+Werk creates a new branch (`werk-workspace`) when the repository already has a commit. It places the workspace in a `werk/` folder at the top of the repository. It appends one marked block to `AGENTS.md` or `CLAUDE.md` and one to `.gitignore`. None of your existing code changes.
 
-Werk creates a new branch (`werk-workspace`) when the repository already has a commit. It places the workspace in a `werk/` folder at the top of the repository. It appends one marked block to `AGENTS.md` or `CLAUDE.md` and one to `.gitignore`. None of your existing code or earlier lines change.
-
-Claude asks for your test and lint commands, checks them once, commits the `werk/` setup and opens a setup pull request. After that, every small fix uses the small lane and every feature runs through `01_spec` to `05_ship`.
+Your agent asks for your test and lint commands, checks them once, commits the `werk/` setup and opens a setup pull request. After that, every small fix uses the small lane and every feature runs through `01_spec` to `05_ship`.
 
 ### Existing workspace
 
-If a folder already follows the icm-architect layout, start Claude Code there and type `/werk:adopt`. Werk adds `_meta/workspace.json` and a `.gitignore` block, and leaves your stages and outputs untouched. See [/werk:adopt](skills/adopt.md).
+If a folder already follows the icm-architect layout, open your coding agent there and run the `adopt` skill (`/werk:adopt`, `$werk:adopt`, or `/adopt`). Werk adds `_meta/workspace.json` and a `.gitignore` block, and leaves your stages and outputs untouched. See [/werk:adopt](skills/adopt.md).
 
 ## Start a run
 
-A run is one pass of the work through the stages. Type `/werk:make` and say you want a run.
+A run is one pass of the work through the stages. Run the `make` skill (`/werk:make`, `$werk:make`, or `/make`) and say what you want to build.
 
-Claude proposes a short name, such as `first-draft`, and runs `ws make run first-draft`. It prints the new run folder in the first stage:
+Your agent proposes a short name, such as `first-draft`, and runs `ws make run first-draft`. It prints the new run folder in the first stage:
 
 ```text
 stages/01_gather/output/first-draft
@@ -116,13 +132,13 @@ A run named <slug> already exists. Why: ws make never replaces a run. Next: ws m
 
 ## Check the workspace
 
-`ws doctor` reports what stops or weakens the workspace. `/werk:new` runs it right after the build, before you fill in the stage contracts. `/werk:make` runs it as its last step. Both show you the result. You can ask Claude to run it at any time:
+`ws doctor` reports what stops or weakens the workspace. `/werk:new` runs it right after the build, before you fill in the stage contracts. `/werk:make` runs it as its last step. Both show you the result. You can ask your agent to run it at any time:
 
 ```sh
 ws doctor
 ```
 
-A healthy new workspace prints this:
+A healthy workspace prints:
 
 ```text
 Healthy.
@@ -130,11 +146,7 @@ Healthy.
 0 stop work, 0 weaken it, 1 not enabled
 ```
 
-The `not enabled` line is not a fault. It goes away once a session ends in the workspace and the journal has an entry.
-
 ## Limits
 
-- Werk runs on macOS and Linux. Windows is not supported.
-- `ws` needs Python 3.9 or newer.
-- Werk needs Claude Code. claude.ai refuses plugins that have a `bin/` folder.
-- `ws` is on the path only inside a Claude Code session.
+- Needs Python 3.9 or newer on macOS or Linux. Native Windows support is planned after `v1.0.0` (use WSL for now).
+- claude.ai web does not load plugins that include a `bin/` folder; use the desktop or CLI harnesses instead.

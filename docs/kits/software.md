@@ -6,20 +6,27 @@ The software kit takes each change to your code from a spec to a pull request.
 
 ## Example
 
-In a git repository, start Claude Code at its top. Type these lines in a terminal:
+Open your git repository in a terminal:
 
 ```sh
 cd my-project
-claude
 ```
 
-Type this in the Claude Code session. Claude picks this kit for a code repository. The workspace goes in `werk/` and is committed with the code.
+Start your coding agent (Claude Code, Codex, Antigravity or Grok Build) there and run the `new` skill (`/werk:new` in Claude Code or Grok Build, `$werk:new` in Codex, `/new` in Antigravity):
 
 ```sh
 /werk:new
 ```
 
-Claude asks two questions of its own:
+Or paste this starter prompt into any supported harness:
+
+```text
+Set up Werk here using the software kit. Ask for my test and lint commands, then guide me through my first feature from spec to pull request.
+```
+
+Your agent picks this kit automatically in a code repository. The workspace goes in `werk/` and is committed with the code.
+
+Your agent asks two questions of its own:
 
 - Which commands check this project? Name each one as you type it, such as the test command and the lint command.
 - Should the default branch be protected on GitHub, so every change needs a pull request?

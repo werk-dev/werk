@@ -6,7 +6,7 @@ title: ws guard
 
 ## Example
 
-Claude Code runs the hook before every Write, Edit and Bash call. It sends the call as one line of JSON on standard input. This call tries to write a verdict file outside any run folder:
+Your agent harness runs the hook before every file-write or shell tool call. It sends the call as one line of JSON on standard input. This call tries to write a verdict file outside any run folder:
 
 ```text
 {"tool_name": "Write", "tool_input": {"file_path": "stages/check.md", "content": "pass"}}

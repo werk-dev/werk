@@ -6,7 +6,7 @@ Rule 2 of every workspace: only `ws check` writes a verdict, and an agent never 
 
 ## Example
 
-An agent tries to write a verdict file outside any run folder. Claude Code sends the call to the guard:
+An agent tries to write a verdict file outside any run folder. Your agent harness sends the call to the guard:
 
 ```sh
 printf '%s\n' '{"tool_name": "Write", "tool_input": {"file_path": "stages/check.md", "content": "pass"}}' | ws guard

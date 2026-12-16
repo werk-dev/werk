@@ -801,10 +801,9 @@ class DocsTest(unittest.TestCase):
                 page = Page("kits/%s.md" % kit)
                 example = page.section("## Example")
                 blocks = [text.split("\n") for _, text in page.blocks("sh")][:2]
-                self.assertEqual(blocks[0][-1], "claude")
                 self.assertEqual([line for line in blocks[0] if line.startswith("/werk:")], [])
                 self.assertEqual(blocks[1], ["/werk:new"])
-                self.assertRegex(example, r"[Tt]ype this in the Claude Code session[^\n]*\n\n```sh\n/werk:new")
+                self.assertRegex(example, r"Start your coding agent[^\n]*\n\n```sh\n/werk:new")
 
     def test_no_sh_block_mixes_terminal_and_session_lines(self):
         for rel, page in pages():
@@ -867,12 +866,12 @@ class DocsTest(unittest.TestCase):
 
     def test_first_five_minutes_example_splits_terminal_from_session(self):
         example = Page("first-five-minutes.md").section("## Example")
-        blocks = [text.split("\n") for _, text in Page("first-five-minutes.md").blocks("sh")]
-        self.assertEqual(blocks[0], ["mkdir first-workspace", "cd first-workspace", "claude"])
+        blocks = [text.split("\n") for _, text in Page("first-five-minutes.md").blocks("sh") if "first-workspace" in text or text.startswith("/werk:")]
+        self.assertEqual(blocks[0], ["mkdir first-workspace", "cd first-workspace"])
         self.assertEqual([line for line in blocks[0] if line.startswith("/werk:")], [])
         self.assertEqual(blocks[1], ["/werk:new", "/werk:make"])
         self.assertLess(example.index("```sh"), example.index("/werk:new"))
-        self.assertRegex(example, r"[Tt]ype these two lines in the Claude Code session[^\n]*\n\n```sh\n/werk:new")
+        self.assertRegex(example, r"Start Claude Code, Codex, Antigravity or Grok Build[^\n]*\n\n```sh\n/werk:new")
 
     def test_numbered_list_check_reads_one_plain_list(self):
         self.assertEqual(list_faults("Intro.\n1. a\n2. b\n\n3. c\n\nafter", 3), [])

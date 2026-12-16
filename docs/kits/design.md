@@ -6,21 +6,28 @@ The design kit builds a screen and its look in five fixed stages, from a brief t
 
 ## Example
 
-Make an empty folder and start Claude Code in it. Type these lines in a terminal:
+Make an empty folder in a terminal:
 
 ```sh
 mkdir pricing-screen
 cd pricing-screen
-claude
 ```
 
-Type this in the Claude Code session. Name the design kit when Claude asks. In a code repository, name it yourself. The workspace then goes in `werk/`.
+Start your coding agent (Claude Code, Codex, Antigravity or Grok Build) there and run the `new` skill (`/werk:new` in Claude Code or Grok Build, `$werk:new` in Codex, `/new` in Antigravity):
 
 ```sh
 /werk:new
 ```
 
-Claude asks two questions of its own:
+Or paste this starter prompt into any supported harness:
+
+```text
+Set up Werk here using the design kit for a pricing screen. Make three visual drafts with mobile and desktop screenshots so I can pick one.
+```
+
+Name the design kit when your agent asks. In a code repository, name it yourself so the workspace goes in `werk/`.
+
+Your agent asks two questions of its own:
 
 - Which screen should we design first? Say what it is for in one sentence.
 - Is there a look to keep, such as colours, type and corner radius from a site or a brand? Point to it, or say start fresh.

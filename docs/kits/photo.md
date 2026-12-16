@@ -6,21 +6,28 @@ The photo kit takes a shoot from the original photos to exported pictures, in fi
 
 ## Example
 
-Make an empty folder and start Claude Code in it. Type these lines in a terminal:
+Make an empty folder in a terminal:
 
 ```sh
 mkdir wedding-shoot
 cd wedding-shoot
-claude
 ```
 
-Type this in the Claude Code session. Name the photo kit when Claude asks. In a code repository, name it yourself. The workspace then goes in `werk/`.
+Start your coding agent (Claude Code, Codex, Antigravity or Grok Build) there and run the `new` skill (`/werk:new` in Claude Code or Grok Build, `$werk:new` in Codex, `/new` in Antigravity):
 
 ```sh
 /werk:new
 ```
 
-Claude asks two questions of its own:
+Or paste this starter prompt into any supported harness:
+
+```text
+Set up Werk here using the photo kit for a client shoot. Link my originals folder read-only, generate a cull contact sheet, and guide me to final exports.
+```
+
+Name the photo kit when your agent asks. In a code repository, name it yourself so the workspace goes in `werk/`.
+
+Your agent asks two questions of its own:
 
 - Where are the original photos? Name the folder; the workspace links it as originals/ and never writes there.
 - Where do finished photos go: which long edge, format and largest file size?

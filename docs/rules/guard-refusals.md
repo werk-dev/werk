@@ -6,7 +6,7 @@ The guard refuses a few kinds of writes in a workspace, and each refusal names a
 
 ## Example
 
-Claude Code sends every Write, Edit and Bash call to the guard before it runs. Here a shell call redirects into a file that is in `_archive/`:
+Your agent harness sends every file-write and shell call to the guard before it runs. Here a shell call redirects into a file that is in `_archive/`:
 
 ```sh
 printf '%s\n' '{"tool_name": "Bash", "tool_input": {"command": "printf x > _archive/old.md"}}' | ws guard
@@ -24,7 +24,7 @@ The guard backs some hard rules of the workspace. See [Nothing is deleted](nothi
 
 It always answers, and it never blocks on its own failure. Its exit code is 0 in every case. A call it cannot read passes. A call outside a workspace passes. A call in a workspace whose `_meta/workspace.json` it cannot use passes, and [Doctor findings](doctor-findings.md) reports that file.
 
-The plugin's `hooks.json` does not set `onFailure` to block. When the guard program crashes, Claude Code lets the call through. A broken guard cannot lock you out of every tool. `ws doctor` checks that the guard runs.
+The plugin hook configuration does not set `onFailure` to block. When the guard program crashes, the harness lets the call through. A broken guard cannot lock you out of every tool. `ws doctor` checks that the guard runs.
 
 ## What you see
 

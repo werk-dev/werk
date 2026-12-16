@@ -6,21 +6,26 @@ The blank kit builds a workspace for any work that repeats, with stages that you
 
 ## Example
 
-Make an empty folder and start Claude Code in it. Type these lines in a terminal:
+Make an empty folder in a terminal:
 
 ```sh
 mkdir weekly-report
 cd weekly-report
-claude
 ```
 
-Type this in the Claude Code session. Name the blank kit when Claude asks.
+Start your coding agent (Claude Code, Codex, Antigravity or Grok Build) there and run the `new` skill (`/werk:new` in Claude Code or Grok Build, `$werk:new` in Codex, `/new` in Antigravity):
 
 ```sh
 /werk:new
 ```
 
-Claude asks about the work, proposes one to three stages and builds only after your yes. The blank kit has no questions of its own. The build is `ws new`. For three stages named Gather, Draft and Finish it wrote these files:
+Or paste this starter prompt into any supported harness:
+
+```text
+Set up Werk here using the blank kit for a weekly team update. Propose three simple stages with a check at the end of each one.
+```
+
+Your agent asks about the work, proposes one to three stages and builds only after your yes. The blank kit has no questions of its own. The build is `ws new`. For three stages named Gather, Draft and Finish it wrote these files:
 
 ```text
 .gitignore

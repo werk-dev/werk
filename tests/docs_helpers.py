@@ -20,7 +20,8 @@ from werk import cli
 DOCS = os.path.join(ROOT, "docs")
 REPO_BLOB = "https://github.com/werk-dev/werk/blob/main/"
 
-ALLOWED_STARTS = ("ws ", "/werk:", "claude plugin marketplace add werk-dev/werk", "claude plugin install werk@werk",
+ALLOWED_STARTS = ("ws ", "/werk:", "curl -fsSL https://getwerk.dev/install.sh | sh",
+                  "claude plugin marketplace add werk-dev/werk", "claude plugin install werk@werk",
                   "claude plugin uninstall werk@werk",
                   "python3 -I _tools/", "ln -s ", "cd ", "git ", "mkdir ", "printf ")
 # "printf " is the one way an example can put a work file in a run folder: ws make run leaves only .gitkeep.

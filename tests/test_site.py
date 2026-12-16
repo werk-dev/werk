@@ -321,7 +321,7 @@ class SiteTest(unittest.TestCase):
             self.assertTrue(commands, name)
             found += commands
         self.assertEqual(command_faults(found, page), [])
-        self.assertIn(["mkdir first-workspace", "cd first-workspace", "claude"], found)
+        self.assertIn(["mkdir first-workspace", "cd first-workspace"], found)
         self.assertIn(["/werk:new", "/werk:make"], found)
         self.assertIn(["claude plugin marketplace add werk-dev/werk", "claude plugin install werk@werk"], found)
         # The planted typo goes through the real extractor: one character of the install line changed, in each

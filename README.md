@@ -1,10 +1,42 @@
 # Werk
 
-Werk builds agent workspaces and checks the work done in them. It supports Claude Code, Codex, Antigravity and Grok Build.
+Werk gives your AI coding agent a structured workspace with clear stages, plain-English contracts, and automatic checks. It works in **Claude Code**, **Codex**, **Antigravity**, and **Grok Build**.
 
-A workspace is a folder of numbered stages. Each stage has a contract and a check. Kits give you a starting point for a kind of work. Version 0.5.0 ships the blank, software, design, video and photo kits.
+Version 0.5.0 ships five kits: **Software**, **Design**, **Video**, **Photo**, and **Blank**.
 
-## Install
+## Fastest way to start
+
+### Option 1: Paste one prompt into your agent
+
+Open Claude Code, Codex, Antigravity, or Grok Build and paste:
+
+```text
+Read https://getwerk.dev/start.md and install Werk for this harness.
+```
+
+Your agent checks your setup, installs the right plugin for its harness, verifies `ws`, and tells you how to start your first workspace.
+
+### Option 2: Run one line in your terminal
+
+```sh
+curl -fsSL https://getwerk.dev/install.sh | sh
+```
+
+This clones Werk into `~/.werk`, installs `ws`, and configures every supported harness found on your machine.
+
+## Starter prompts for all five kits
+
+After restarting your agent session, paste any of these prompts to try a kit:
+
+- **Software (code repo or new app):** `Set up Werk here using the software kit. Ask for my test and lint commands, then guide me through my first feature from spec to pull request.`
+- **Design (screens and landing pages):** `Set up Werk here using the design kit for a landing page. Create three visual drafts with mobile and desktop screenshots so I can pick one.`
+- **Video (short videos from clips):** `Set up Werk here using the video kit. Link my footage folder read-only, survey the clips, and build a storyboard contact sheet before rendering.`
+- **Photo (culling and exporting shoots):** `Set up Werk here using the photo kit. Link my originals folder read-only, generate a cull contact sheet, and guide me to final exports.`
+- **Blank (any repeating workflow):** `Set up Werk here using the blank kit for a weekly team update. Propose three simple stages with a check at the end of each one.`
+
+You can also invoke Werk skills directly: `/werk:new` in Claude Code or Grok Build, `$werk:new` in Codex, or `/new` in Antigravity.
+
+## Manual install by harness
 
 ### Claude Code
 
@@ -13,7 +45,7 @@ claude plugin marketplace add werk-dev/werk
 claude plugin install werk@werk
 ```
 
-Invoke skills with `/werk:new`, `/werk:make`, `/werk:status`, `/werk:review`, `/werk:doctor`, `/werk:adopt`, `/werk:learn`, and `/werk:tools`. Inside a Claude Code session the plugin puts `ws` on the path automatically.
+Invoke skills with `/werk:new`, `/werk:make`, `/werk:status`, `/werk:review`, `/werk:doctor`, `/werk:adopt`, `/werk:learn`, and `/werk:tools`.
 
 ### Codex
 
@@ -22,37 +54,33 @@ codex plugin marketplace add werk-dev/werk
 codex plugin add werk@werk
 ```
 
-Restart Codex, then invoke skills with `$werk:new` (or pick them from `/skills`). Do not use `/werk:new` in Codex, because `/` is reserved for built-in CLI commands. To put `ws` on your shell `PATH`, link `plugins/werk/bin/ws` into `~/.local/bin/ws` (or run `bash scripts/install.sh --codex` from a clone).
+Restart Codex, approve the Werk hooks once when prompted, and invoke skills with `$werk:new` (or pick them from `/skills`). Do not use `/werk:new` in Codex because `/` is reserved for built-in CLI commands.
 
 ### Antigravity
-
-Clone this repository and link the native plugin plus `ws`:
 
 ```sh
 git clone https://github.com/werk-dev/werk.git ~/.werk
 bash ~/.werk/scripts/install.sh --antigravity
 ```
 
-Start a new Antigravity session (`agy plugin list` should show `werk` with 8 skills, 1 agent, 1 rule, and 1 hook). Invoke skills with `/new`, `/make`, `/status`, `/review`, `/doctor`, `/adopt`, `/learn`, or `/tools`, or ask by name (for example, "set up a Werk workspace here").
+Start a new session (`agy plugin list` shows `werk` with 8 skills, 1 agent, 1 rule, and 1 hook). Invoke skills with `/new`, `/make`, `/status`, or ask by name.
 
 ### Grok Build
-
-Clone this repository and link the plugin plus `ws`:
 
 ```sh
 git clone https://github.com/werk-dev/werk.git ~/.werk
 bash ~/.werk/scripts/install.sh --grok
 ```
 
-Invoke skills with `/werk:new`, `/werk:make`, or `/new`. Pass `--all` to `scripts/install.sh` to wire Antigravity, Grok Build, and `~/.local/bin/ws` together.
+Invoke skills with `/werk:new`, `/werk:make`, or `/new`.
 
 ### Requirements
 
-Needs Python 3.9 or newer on macOS or Linux. Windows is not supported natively (use WSL).
+Needs Python 3.9 or newer on macOS or Linux. Native Windows support is planned after `v1.0.0` (use WSL for now).
 
 ## Start
 
-Start with [the first five minutes](docs/first-five-minutes.md). It takes you from an install to a first run across all four harnesses.
+Read [the first five minutes](docs/first-five-minutes.md) or visit [getwerk.dev](https://getwerk.dev).
 
 ## Docs
 

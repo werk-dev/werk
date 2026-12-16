@@ -109,4 +109,4 @@ You give up five things when a workspace keeps its own files:
 2. The copied files above do not improve on their own. You change them by hand.
 3. A change of layout needs the upgrade guide and your yes. Nothing applies it for you.
 4. Not every rule can be read in your own folder. The guard and the kit's check scripts live in the plugin.
-5. There is no profile that follows you between workspaces. A preference meant for every workspace is learnt once in each. Put it in Claude Code's own user-level instruction file to avoid that.
+5. There is no profile that follows you between workspaces. A preference meant for every workspace is learnt once in each. Put it in your coding agent's own user-level instruction file to avoid that.

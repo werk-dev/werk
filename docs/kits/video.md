@@ -6,21 +6,28 @@ The video kit makes one video at a time from your own clips, in five fixed stage
 
 ## Example
 
-Make an empty folder and start Claude Code in it. Type these lines in a terminal:
+Make an empty folder in a terminal:
 
 ```sh
 mkdir launch-video
 cd launch-video
-claude
 ```
 
-Type this in the Claude Code session. Name the video kit when Claude asks. In a code repository, name it yourself. The workspace then goes in `werk/`.
+Start your coding agent (Claude Code, Codex, Antigravity or Grok Build) there and run the `new` skill (`/werk:new` in Claude Code or Grok Build, `$werk:new` in Codex, `/new` in Antigravity):
 
 ```sh
 /werk:new
 ```
 
-Claude asks two questions of its own:
+Or paste this starter prompt into any supported harness:
+
+```text
+Set up Werk here using the video kit for a 60-second launch video. Link my footage folder read-only, survey the clips, and build a storyboard contact sheet before rendering.
+```
+
+Name the video kit when your agent asks. In a code repository, name it yourself so the workspace goes in `werk/`.
+
+Your agent asks two questions of its own:
 
 - Where are the original clips? Name the folder; the workspace links it as footage/ and never writes there.
 - What do you make most: which shape and length, and with a sound file or silent?

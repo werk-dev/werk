@@ -8,14 +8,26 @@ A workspace is a folder of numbered stages. Each stage has a contract that says 
 
 ## Install
 
-Type these two lines in a terminal. They are `claude plugin` commands, not commands inside a session.
+Paste this prompt into Claude Code, Codex, Antigravity or Grok Build:
+
+```text
+Read https://getwerk.dev/start.md and install Werk for this harness.
+```
+
+Or run one line in your terminal:
+
+```sh
+curl -fsSL https://getwerk.dev/install.sh | sh
+```
+
+Or install directly in Claude Code:
 
 ```sh
 claude plugin marketplace add werk-dev/werk
 claude plugin install werk@werk
 ```
 
-Werk works from the next session you start. For Codex, Antigravity and Grok Build install steps and skill prefixes, see [First five minutes](first-five-minutes.md#using-werk-in-other-harnesses). It needs Python 3.9 or newer on macOS or Linux.
+Werk works from the next session you start. For manual setup commands and starter prompts for all five kits, see [First five minutes](first-five-minutes.md). It needs Python 3.9 or newer on macOS or Linux.
 
 ## Start
 

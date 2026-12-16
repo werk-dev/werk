@@ -6,7 +6,7 @@ Rule 1 of every workspace: an agent moves a file to `_archive/` and never delete
 
 ## Example
 
-In a workspace that holds `_archive/old.md`, an agent tries to write that file. Claude Code sends the call to the guard:
+In a workspace that holds `_archive/old.md`, an agent tries to write that file. Your agent harness sends the call to the guard:
 
 ```sh
 printf '%s\n' '{"tool_name": "Write", "tool_input": {"file_path": "_archive/old.md", "content": "x"}}' | ws guard
