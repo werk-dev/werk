@@ -1345,8 +1345,7 @@ class DocsTest(unittest.TestCase):
     def test_plugin_readme_points_to_the_docs(self):
         with open(README, encoding="utf-8") as handle:
             lines = handle.read().split("\n")
-        self.assertIn("Full documentation: the docs/ folder of the repository, and https://getwerk.dev once the site is "
-                      "live.", lines[:8])
+        self.assertIn("Full documentation: the docs/ folder of the repository and https://getwerk.dev.", lines[:8])
 
 
 if __name__ == "__main__":

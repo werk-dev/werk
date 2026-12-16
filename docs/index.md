@@ -2,7 +2,7 @@
 title: Werk
 ---
 
-Werk is a Claude Code plugin that builds agent workspaces and checks the work done in them.
+Werk builds agent workspaces and checks the work done in them. It supports Claude Code, Codex, Antigravity and Grok Build.
 
 A workspace is a folder of numbered stages. Each stage has a contract that says what it reads and writes. A check closes each stage, and only `ws` writes its verdict.
 
@@ -15,7 +15,7 @@ claude plugin marketplace add werk-dev/werk
 claude plugin install werk@werk
 ```
 
-Werk works from the next Claude Code session. It needs Python 3.9 or newer on macOS or Linux.
+Werk works from the next session you start. For Codex, Antigravity and Grok Build install steps and skill prefixes, see [First five minutes](first-five-minutes.md#using-werk-in-other-harnesses). It needs Python 3.9 or newer on macOS or Linux.
 
 ## Start
 
@@ -35,7 +35,7 @@ Werk works from the next Claude Code session. It needs Python 3.9 or newer on ma
 
 ## Skills
 
-You start a skill by typing `/werk:<name>` in a Claude Code session.
+Start a skill with `/werk:<name>` in Claude Code, `$werk:<name>` in Codex, `/<name>` in Antigravity, or `/werk:<name>` in Grok Build.
 
 - [/werk:new](skills/new.md): build a workspace with you.
 - [/werk:adopt](skills/adopt.md): take over an icm-architect workspace.

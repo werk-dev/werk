@@ -2,9 +2,9 @@
 
 Werk builds and runs agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work. Version 0.5.0 ships the blank, software, design, video and photo kits.
 
-Full documentation: the docs/ folder of the repository, and https://getwerk.dev once the site is live.
+Full documentation: the docs/ folder of the repository and https://getwerk.dev.
 
-Werk needs Claude Code. claude.ai refuses plugins that have a `bin/` folder.
+Werk supports Claude Code, Codex, Antigravity and Grok Build. claude.ai refuses plugins that have a `bin/` folder.
 
 ## Install
 
@@ -15,7 +15,7 @@ claude plugin install werk@werk
 
 ## Using ws
 
-Inside a Claude Code session the plugin puts `ws` on the path; the launcher re-starts itself with `python3 -I`, so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 0.5.0.
+Inside a Claude Code session the plugin puts `ws` on the path. For Codex, Antigravity and Grok Build, link `plugins/werk/bin/ws` into `~/.local/bin/ws` (or run `bash scripts/install.sh`). The launcher re-starts itself with `python3 -I`, so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 0.5.0.
 
 NOW.md is rebuilt by `ws brief`, `ws check` and `ws journal`.
 
@@ -106,7 +106,7 @@ Voice, music, captions, transcription, scene detection, a timeline editor, colou
 
 ## Removing Werk
 
-Uninstall the plugin in Claude Code, then delete the block between `<!-- werk:start -->` and `<!-- werk:end -->` in your instruction file and the `# werk:start` block in .gitignore. The workspace folders are plain files and stay.
+Uninstall the plugin in your harness (`claude plugin uninstall werk@werk`, `codex plugin remove werk@werk`, or remove `~/.gemini/config/plugins/werk` / `~/.grok/plugins/werk`), then delete the block between `<!-- werk:start -->` and `<!-- werk:end -->` in your instruction file and the `# werk:start` block in .gitignore. The workspace folders are plain files and stay.
 
 ## Known limits of the guard
 

@@ -10,11 +10,13 @@ Removing Werk takes three steps, and it leaves your workspaces as plain files.
 2. Delete the five-line block from each instruction file that holds it: `CLAUDE.md`, `.claude/CLAUDE.md` or `AGENTS.md`. The block is below.
 3. Delete the block in `.gitignore` that starts at `# werk:start` and ends at `# werk:end`. Do this in each `.gitignore` that holds it: the repository's `.gitignore`, and the workspace's own if it has one. If the workspace holds media, read the note after the list of what stays first.
 
-Step 1 is a terminal command, not a command inside a session:
+Step 1 is a terminal command, not a command inside a session. In Claude Code:
 
 ```sh
 claude plugin uninstall werk@werk
 ```
+
+In other harnesses: run `codex plugin remove werk@werk` for Codex, remove `~/.gemini/config/plugins/werk` for Antigravity, remove `~/.grok/plugins/werk` for Grok Build, and delete `~/.local/bin/ws` if you linked it.
 
 The block of step 2 reads as follows. The last line before the closing mark is `@werk/AGENTS.md`. In `.claude/CLAUDE.md` it is `@../werk/AGENTS.md`. Delete the lines from the first mark to the last:
 
