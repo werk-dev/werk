@@ -1,6 +1,6 @@
 {
   "nested": {
-    "AGENTS.md": "d535a0b87b1a785dec1e08fdfd53fbbf14d62762db7f7006c64ad6b7a80cbfc8",
+    "AGENTS.md": "3e3d56a688b0ae06fdbdcb5e11c44318043c5fe5e4b9551f40d94087a864f9ff",
     "CONTEXT.md": "990f07b9a56efd89f9761f6082c82b6e3db4d7ecd00c05c99630359adfdceb09",
     "_shared/preferences.md": "60687f7ca681f371abf10ec9062d3278ea9576aca9df11be82676ab53dfdfe23",
     "_shared/setup-answers.md": "a404fac2dd5708de08c883eb55b94944c74259ee893bf9920de511ac74a81be5",
@@ -13,7 +13,7 @@
   },
   "root": {
     ".gitignore": "c3042d61712fca6caac177f5c9d98fedc0d24c7e32dfb3ce333265b999c92123",
-    "AGENTS.md": "d535a0b87b1a785dec1e08fdfd53fbbf14d62762db7f7006c64ad6b7a80cbfc8",
+    "AGENTS.md": "3e3d56a688b0ae06fdbdcb5e11c44318043c5fe5e4b9551f40d94087a864f9ff",
     "CLAUDE.md": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
     "CONTEXT.md": "990f07b9a56efd89f9761f6082c82b6e3db4d7ecd00c05c99630359adfdceb09",
     "_shared/preferences.md": "60687f7ca681f371abf10ec9062d3278ea9576aca9df11be82676ab53dfdfe23",
