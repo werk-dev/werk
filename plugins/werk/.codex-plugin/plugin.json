@@ -19,6 +19,9 @@
     "category": "Developer Tools",
     "capabilities": ["Interactive", "Read", "Write"],
     "websiteURL": "https://getwerk.dev",
+    "brandColor": "#E59400",
+    "logo": "./assets/icon.png",
+    "composerIcon": "./assets/icon.png",
     "defaultPrompt": [
       "Set up a new Werk workspace in this folder",
       "Show the current Werk workspace status",

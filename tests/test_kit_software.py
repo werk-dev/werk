@@ -276,7 +276,8 @@ class SoftwareKitDataTest(unittest.TestCase):
         fields = dict(line.split(": ", 1) for line in front.strip().splitlines())
         self.assertEqual(fields["name"], "reviewer")
         self.assertTrue(fields["description"])
-        self.assertEqual([t.strip() for t in fields["tools"].split(",")], ["Read", "Grep", "Glob"])
+        raw_tools = fields["tools"].strip("[]")
+        self.assertEqual([t.strip() for t in raw_tools.split(",")], ["Read", "Grep", "Glob"])
         self.assertIn("_shared/review.md", text)
 
     def test_no_em_dash(self):

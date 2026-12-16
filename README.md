@@ -13,21 +13,46 @@ claude plugin marketplace add werk-dev/werk
 claude plugin install werk@werk
 ```
 
-Inside a Claude Code session the plugin puts `ws` on the path. It needs Python 3.9 or newer on macOS or Linux. Windows is not supported.
+Invoke skills with `/werk:new`, `/werk:make`, `/werk:status`, `/werk:review`, `/werk:doctor`, `/werk:adopt`, `/werk:learn`, and `/werk:tools`. Inside a Claude Code session the plugin puts `ws` on the path automatically.
 
-### Codex, Antigravity and Grok Build
-
-Clone this repository and run the installer for your harness (or all three). It links `ws` into `~/.local/bin/ws` and wires the native manifests, skills, hooks and reviewer agent without overwriting existing files:
+### Codex
 
 ```sh
-bash scripts/install.sh --all
+codex plugin marketplace add werk-dev/werk
+codex plugin add werk@werk
 ```
 
-Use `--codex`, `--antigravity` or `--grok` for one harness, `--dry-run` to preview, and `--uninstall` to remove the symlinks.
+Restart Codex, then invoke skills with `$werk:new` (or pick them from `/skills`). Do not use `/werk:new` in Codex, because `/` is reserved for built-in CLI commands. To put `ws` on your shell `PATH`, link `plugins/werk/bin/ws` into `~/.local/bin/ws` (or run `bash scripts/install.sh --codex` from a clone).
+
+### Antigravity
+
+Clone this repository and link the native plugin plus `ws`:
+
+```sh
+git clone https://github.com/werk-dev/werk.git ~/.werk
+bash ~/.werk/scripts/install.sh --antigravity
+```
+
+Start a new Antigravity session (`agy plugin list` should show `werk` with 8 skills, 1 agent, 1 rule, and 1 hook). Invoke skills with `/new`, `/make`, `/status`, `/review`, `/doctor`, `/adopt`, `/learn`, or `/tools`, or ask by name (for example, "set up a Werk workspace here").
+
+### Grok Build
+
+Clone this repository and link the plugin plus `ws`:
+
+```sh
+git clone https://github.com/werk-dev/werk.git ~/.werk
+bash ~/.werk/scripts/install.sh --grok
+```
+
+Invoke skills with `/werk:new`, `/werk:make`, or `/new`. Pass `--all` to `scripts/install.sh` to wire Antigravity, Grok Build, and `~/.local/bin/ws` together.
+
+### Requirements
+
+Needs Python 3.9 or newer on macOS or Linux. Windows is not supported natively (use WSL).
 
 ## Start
 
-Start with [the first five minutes](docs/first-five-minutes.md). It takes you from an install to a first run.
+Start with [the first five minutes](docs/first-five-minutes.md). It takes you from an install to a first run across all four harnesses.
 
 ## Docs
 

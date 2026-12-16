@@ -339,7 +339,7 @@ def _removal_refusal(ws, config, path):
 _WRITE_TOOLS = frozenset((
     "Write", "Edit",
     "write", "edit",
-    "write_file", "edit_file", "replace_file_content", "multi_replace_file_content",
+    "write_file", "write_to_file", "edit_file", "replace_file_content", "multi_replace_file_content",
 ))
 _SHELL_TOOLS = frozenset(("Bash", "bash", "shell", "exec_command", "run_command"))
 _PATCH_TOOLS = frozenset(("apply_patch",))

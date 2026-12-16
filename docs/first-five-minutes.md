@@ -34,7 +34,20 @@ claude plugin install werk@werk
 
 The plugin works from the next session you start. Inside a session it puts the `ws` program on the path.
 
-For Codex, Antigravity or Grok Build, clone the repository and run `bash scripts/install.sh --all` (or pass `--codex`, `--antigravity` or `--grok`). That links `ws` into your user bin folder and wires the native plugin, hooks and skills for each harness.
+### Using Werk in other harnesses
+
+Werk ships native plugin manifests and hooks for Claude Code, Codex, Antigravity and Grok Build. Each harness starts skills with its own syntax:
+
+| Harness | How to install | How to run skills |
+| --- | --- | --- |
+| Claude Code | `claude plugin marketplace add werk-dev/werk` then `claude plugin install werk@werk` | `/werk:new`, `/werk:make`, `/werk:status` |
+| Codex | `codex plugin marketplace add werk-dev/werk` then `codex plugin add werk@werk` | `$werk:new` or pick from `/skills` (slash `/` is built-in commands only) |
+| Antigravity | Clone repo and run `bash scripts/install.sh --antigravity` | `/new`, `/make`, `/status` or ask by name |
+| Grok Build | Clone repo and run `bash scripts/install.sh --grok` | `/werk:new` or `/new` |
+
+For Codex, Antigravity and Grok Build, also link `plugins/werk/bin/ws` into `~/.local/bin/ws` (which `scripts/install.sh` does for you) so the agent can run `ws` from any folder. Restart your agent session after installing.
+
+The examples below show `/werk:new` and `/werk:make`. Replace those with `$werk:new` in Codex or `/new` in Antigravity.
 
 ## Build a workspace
 
