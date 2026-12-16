@@ -4,6 +4,8 @@ description: "Use when the person wants to know what is wrong or weak in the wor
 ---
 # /werk:doctor
 
+When naming a Werk skill to the person, use `$werk:<name>` in Codex, `/<name>` in Antigravity, or `/werk:<name>` in Claude Code and Grok Build.
+
 Check the workspace and report. Doctor only reads. It changes nothing by itself.
 
 ## Steps

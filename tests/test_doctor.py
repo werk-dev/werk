@@ -474,10 +474,10 @@ class DoctorTest(TmpCase):
         self._nested_case({"CLAUDE.md": "# Claude rules\n", "AGENTS.md": "# Repo rules\n"})
 
     def test_older_major_version(self):
-        with mock.patch.object(doctor, "plugin_version", return_value="1.0.0"):
+        with mock.patch.object(doctor, "plugin_version", return_value="2.0.0"):
             self.each_layout(lambda ws, root: None, "weakens it", "created with")
         ws, _ = fresh("root")
-        with mock.patch.object(doctor, "plugin_version", return_value="1.0.0"):
+        with mock.patch.object(doctor, "plugin_version", return_value="2.0.0"):
             self.assertTrue(self.has(ws, "weakens it", "created with").endswith(
                 "Fix: apply the section for your version in UPGRADE.md"))
 

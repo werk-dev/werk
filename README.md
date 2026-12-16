@@ -2,7 +2,7 @@
 
 Werk gives your AI coding agent a structured workspace with clear stages, plain-English contracts, and automatic checks. It works in **Claude Code**, **Codex**, **Antigravity**, and **Grok Build**.
 
-Version 0.5.0 ships five kits: **Software**, **Design**, **Video**, **Photo**, and **Blank**.
+Version 1.0.0 ships five kits: **Software**, **Design**, **Video**, **Photo**, and **Blank**.
 
 ## Fastest way to start
 
@@ -89,6 +89,10 @@ Read [the first five minutes](docs/first-five-minutes.md) or visit [getwerk.dev]
 ## Remove
 
 See [Removing Werk](docs/removing-werk.md).
+
+## Built by
+
+Built by **João Paulo Santos** ([@jonaspauleta](https://github.com/jonaspauleta)) · [X](https://x.com/jonaspauleta) · [LinkedIn](https://www.linkedin.com/in/joao-p-c-santos/).
 
 ## Credits
 

@@ -38,4 +38,6 @@ When a note disagrees with the real source, trust the source and flag the note a
 {{kit_rules}}
 How this workspace differs from plain icm-architect: [_shared/werk.md](_shared/werk.md).
 
+When naming a Werk skill to the person, use their harness prefix: `$werk:<name>` in Codex, `/<name>` in Antigravity, and `/werk:<name>` in Claude Code or Grok Build.
+
 Without the Werk plugin: follow these rules by hand and skip the /werk: commands.

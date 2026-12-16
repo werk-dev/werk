@@ -1,6 +1,6 @@
 # Werk plugin
 
-Werk builds and runs agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work. Version 0.5.0 ships the blank, software, design, video and photo kits.
+Werk builds and runs agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work. Version 1.0.0 ships the blank, software, design, video and photo kits.
 
 Full documentation: the docs/ folder of the repository and https://getwerk.dev.
 
@@ -15,7 +15,7 @@ claude plugin install werk@werk
 
 ## Using ws
 
-Inside a Claude Code session the plugin puts `ws` on the path. For Codex, Antigravity and Grok Build, link `plugins/werk/bin/ws` into `~/.local/bin/ws` (or run `bash scripts/install.sh`). The launcher re-starts itself with `python3 -I`, so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 0.5.0.
+Inside a Claude Code session the plugin puts `ws` on the path. For Codex, Antigravity and Grok Build, link `plugins/werk/bin/ws` into `~/.local/bin/ws` (or run `bash scripts/install.sh`). The launcher re-starts itself with `python3 -I`, so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 1.0.0.
 
 NOW.md is rebuilt by `ws brief`, `ws check` and `ws journal`.
 

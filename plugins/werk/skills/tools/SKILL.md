@@ -4,6 +4,8 @@ description: "Use before building or running a workspace, to check that the tool
 ---
 # /werk:tools
 
+When naming a Werk skill to the person, use `$werk:<name>` in Codex, `/<name>` in Antigravity, or `/werk:<name>` in Claude Code and Grok Build.
+
 Check that the tools the workspace needs are on this computer. Install a missing one only after the person says yes.
 
 ## Steps

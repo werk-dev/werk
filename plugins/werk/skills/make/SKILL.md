@@ -4,6 +4,8 @@ description: "Use when the person wants to add something to a workspace: a stage
 ---
 # /werk:make
 
+When naming a Werk skill to the person, use `$werk:<name>` in Codex, `/<name>` in Antigravity, or `/werk:<name>` in Claude Code and Grok Build.
+
 Add one thing to the workspace. Pick the `ws make` command that matches, run it, and fill in what it creates.
 
 ## Steps

@@ -79,7 +79,7 @@ If `ws new` refuses, read its Next line and do that. A folder that is not a code
 
 - `ws doctor` reports no stop.
 - Every stage contract has Process steps the person agreed to.
-- The person knows how to start a first run (/werk:make).
+- The person knows how to start a first run (`/werk:make` in Claude Code or Grok Build, `$werk:make` in Codex, `/make` in Antigravity).
 
 ## Stop and ask when
 

@@ -4,6 +4,8 @@ description: "Use when the folder already is an icm-architect or original ICM wo
 ---
 # /werk:adopt
 
+When naming a Werk skill to the person, use `$werk:<name>` in Codex, `/<name>` in Antigravity, or `/werk:<name>` in Claude Code and Grok Build.
+
 Take over a workspace that already follows the icm-architect layout (a stages folder, each stage with a CONTEXT.md). Werk adds two small things and changes nothing else. A person must say yes first.
 
 ## Steps

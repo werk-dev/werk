@@ -4,6 +4,8 @@ description: "Use when the person corrects the agent, or a reviewer finds a defe
 ---
 # /werk:learn
 
+When naming a Werk skill to the person, use `$werk:<name>` in Codex, `/<name>` in Antigravity, or `/werk:<name>` in Claude Code and Grok Build.
+
 Turn one correction into something the workspace keeps. Offer it in one line. It is never silent: nothing is written without a yes.
 
 ## Steps

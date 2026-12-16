@@ -1,6 +1,6 @@
 {
   "name": "werk",
-  "version": "0.5.0",
+  "version": "1.0.0",
   "description": "Build and run agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work.",
   "author": {
     "name": "werk-dev",

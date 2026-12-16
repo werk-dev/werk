@@ -4,6 +4,8 @@ description: "Use when a stage needs a person to decide: a stage with a person c
 ---
 # /werk:review
 
+When naming a Werk skill to the person, use `$werk:<name>` in Codex, `/<name>` in Antigravity, or `/werk:<name>` in Claude Code and Grok Build.
+
 Hand one artifact to the person and record their verdict in their own words. A gate stays open until they speak.
 
 ## Steps

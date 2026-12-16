@@ -694,7 +694,7 @@ def copy_kit_sample(sample, ws):
         ["media.json"] if os.path.samefile(folder, sample) else []))
 
 
-OLD_COMMIT = "ec5ed39"  # plugin 0.3.0: blank, software and design workspaces it built must stay Healthy
+OLD_COMMIT = "65d6b79"  # plugin 0.3.0: blank, software and design workspaces it built must stay Healthy
 
 
 def tree(folder):
@@ -950,7 +950,12 @@ class MediaKitTests:
                         before = handle.read()
                     doctor = run_ws(["doctor"], cwd=ws)
                     self.ok(doctor)
-                    self.assertEqual(doctor.stdout.splitlines()[0], "Healthy.")
+                    non_version = [
+                        line for line in doctor.stdout.splitlines()
+                        if (line.startswith("[stops work]") or line.startswith("[weakens it]"))
+                        and "The workspace was created with Werk 0.3.0" not in line
+                    ]
+                    self.assertEqual(non_version, [], doctor.stdout)
                     self.ok(run_ws(["brief"], cwd=ws))
                     with open(os.path.join(ws, "NOW.md"), encoding="utf-8") as handle:
                         self.assertEqual(handle.read(), before)

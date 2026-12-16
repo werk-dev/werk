@@ -1,5 +1,7 @@
 # Credits
 
+Werk is built by **João Paulo Santos** ([@jonaspauleta](https://github.com/jonaspauleta)) · [X](https://x.com/jonaspauleta) · [LinkedIn](https://www.linkedin.com/in/joao-p-c-santos/).
+
 Werk builds on public work. Thank you to the authors.
 
 ## icm-architect

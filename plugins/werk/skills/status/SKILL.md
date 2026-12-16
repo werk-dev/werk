@@ -4,6 +4,8 @@ description: "Use when the person asks where the work stands, what needs them, o
 ---
 # /werk:status
 
+When naming a Werk skill to the person, use `$werk:<name>` in Codex, `/<name>` in Antigravity, or `/werk:<name>` in Claude Code and Grok Build.
+
 Show where the work stands. Put what needs the person first.
 
 ## Steps
