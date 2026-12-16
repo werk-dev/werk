@@ -1,3 +1,7 @@
+<p>
+  <img src="plugins/werk/assets/icon.svg" alt="Werk logo" width="64" height="64" />
+</p>
+
 # Werk
 
 Werk gives your AI coding agent a structured workspace with clear stages, plain-English contracts, and automatic checks. It works in **Claude Code**, **Codex**, **Antigravity**, and **Grok Build**.
