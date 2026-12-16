@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
@@ -16,10 +20,11 @@ jobs:
           # Python 3.9 is the floor; the newest Ubuntu image no longer offers it.
           - os: ubuntu-24.04
             python: "3.9"
-          - os: macos-latest
+          # Use Intel macOS runner while GitHub's macOS arm64 pool has capacity timeouts.
+          - os: macos-15-intel
             python: "3.x"
           # The Python that macOS ships (3.9) is why 3.9 is the floor.
-          - os: macos-latest
+          - os: macos-15-intel
             python: system
     runs-on: ${{ matrix.os }}
     steps:
