@@ -283,6 +283,7 @@ class CheckTest(TmpCase):
                     self.assertEqual(r.stderr, "")
                     self.assertTrue(read(os.path.join(run_dir, "check.md")).startswith("fail: reopened\n"))
 
+    @unittest.skipIf(os.name == "nt", "NTFS forbids newline characters in folder names")
     def test_reopen_line_escapes_a_line_break_in_the_run_name(self):
         name = "two\nlines"
         folder = os.path.join(self.ws, "stages", "01_spec", "output", name)

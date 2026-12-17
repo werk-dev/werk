@@ -145,7 +145,7 @@ def read_manifest(path):
         raise ValueError("%s cannot be read: %s" % (name, error.strerror))
     except UnicodeDecodeError:
         raise ValueError("%s is not UTF-8 text" % name)
-    lines = text.split("\n")
+    lines = text.replace("\r\n", "\n").split("\n")
     if lines[-1] == "":
         lines.pop()
     if not lines or lines[0] != MANIFEST_HEADER:
@@ -414,9 +414,18 @@ def exif_tags(exiftool, paths, tags, shown):
     found = {}
     for start in range(0, len(unique), BATCH):
         batch = unique[start:start + BATCH]
+        cwd = None
+        call_batch = batch
+        if os.name == "nt" and batch:
+            try:
+                cwd = os.path.commonpath([os.path.dirname(os.path.abspath(p)) for p in batch])
+                call_batch = [os.path.relpath(os.path.abspath(p), cwd) for p in batch]
+            except ValueError:
+                cwd = None
+                call_batch = batch
         try:
-            result = subprocess.run([exiftool, "-json", "-n"] + ["-" + tag for tag in tags] + batch,
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            result = subprocess.run([exiftool, "-json", "-n"] + ["-" + tag for tag in tags] + call_batch,
+                                    cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     timeout=TIMEOUT)
         except (OSError, subprocess.TimeoutExpired) as error:
             why = error.strerror if isinstance(error, OSError) else "it ran past %d s" % TIMEOUT
@@ -427,20 +436,26 @@ def exif_tags(exiftool, paths, tags, shown):
             entries = []
         entries = [entry for entry in (entries if isinstance(entries, list) else [])
                    if isinstance(entry, dict) and "SourceFile" in entry]
-        norm_batch = {os.path.normcase(os.path.normpath(p)): p for p in batch}
+        norm_batch = {os.path.normcase(os.path.normpath(os.path.abspath(p))): p for p in batch}
+
+        def _resolve_src(src):
+            full = os.path.join(cwd, src) if cwd and not os.path.isabs(src) else src
+            return os.path.normcase(os.path.normpath(os.path.abspath(full)))
+
         if result.returncode != 0:
             for entry in entries:
                 if "Error" in entry:
                     src = entry["SourceFile"]
-                    label = shown(src) or shown(norm_batch.get(os.path.normcase(os.path.normpath(src)), "")) or src
+                    orig = norm_batch.get(_resolve_src(src), "")
+                    label = shown(src) or (shown(orig) if orig else "") or src
                     raise Fail("%s is not a picture exiftool can read" % label)
             err = [line.strip() for line in result.stderr.decode("utf-8", "replace").splitlines() if line.strip()]
             raise Fail("exiftool failed. Why: it exited %d%s. Next: install exiftool with /werk:tools"
                        % (result.returncode, ": " + err[-1] if err else ""))
         read = {entry["SourceFile"]: entry for entry in entries if "Error" not in entry}
-        by_norm = {os.path.normcase(os.path.normpath(k)): v for k, v in read.items()}
+        by_norm = {_resolve_src(k): v for k, v in read.items()}
         for path in batch:
-            entry = read.get(path) or by_norm.get(os.path.normcase(os.path.normpath(path)))
+            entry = read.get(path) or by_norm.get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
             if entry is None:
                 raise Fail("%s is not a picture exiftool can read" % shown(path))
             found[path] = entry
@@ -567,7 +582,7 @@ def read_record(path, number, run):
         text = read_file(path, os.path.basename(path))[0]
     except Fail:
         raise wrong
-    lines = text.split("\n")
+    lines = text.replace("\r\n", "\n").split("\n")
     if lines[-1] == "":
         lines.pop()
     made_from = MADE_FROM.fullmatch(lines[0]) if lines else None

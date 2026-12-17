@@ -465,6 +465,7 @@ class BuildCheckTest(TmpCase):
             LOOK.replace("| `--font-body`", "| `--color-shade` | `rgb(0  0  0)` | x |\n| `--font-body`"))
         self.assertEqual(run_check("04_build", ws, folder)[0], 0)
 
+    @unittest.skipIf(os.name == "nt", "NTFS forbids * in filenames")
     def test_git_reads_paths_literally(self):
         listed = "## Base\n`BASE`\n\n## Files\n- `src/*.css`\n"
         ws, _, folder = self.nested(listed, {"src/*.css": "a { color: #123456; }\n"})

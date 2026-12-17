@@ -312,9 +312,31 @@ def arguments(argv):
 
 
 def real_out(out):
-    """OUT with its folder resolved by os.path.realpath on the path as given (no text clean-up first), so the
-    path judged is the path written."""
-    return os.path.join(os.path.realpath(os.path.dirname(out) or "."), os.path.basename(out))
+    """OUT with its folder resolved step-by-step (no text clean-up before checking each folder or
+    resolving links), so missing/.. is refused and linked/.. resolves the link first on every OS."""
+    given = os.path.dirname(out) or "."
+    if os.name == "nt":
+        drive, rest = os.path.splitdrive(given)
+        if drive or rest.startswith(("/", "\\")):
+            cur = os.path.realpath(drive + os.sep) if drive else os.path.realpath(os.sep)
+            parts = [p for p in rest.replace("\\", "/").split("/") if p]
+        else:
+            cur = os.path.realpath(".")
+            parts = [p for p in given.replace("\\", "/").split("/") if p]
+        for part in parts:
+            if part == ".":
+                continue
+            if part == "..":
+                cur = os.path.dirname(cur)
+                continue
+            nxt = os.path.join(cur, part)
+            if not os.path.isdir(nxt):
+                raise Refusal("%s is missing" % given.replace("\\", "/"),
+                              "contact.py writes into a folder that exists, as OUT names it",
+                              "run frames.py or thumbs.py first, or name an existing folder")
+            cur = os.path.realpath(nxt)
+        return os.path.join(cur, os.path.basename(out))
+    return os.path.join(os.path.realpath(given), os.path.basename(out))
 
 
 def out_place(ws, out, where):
@@ -350,15 +372,17 @@ def contact(argv):
     listing, out, title = arguments(argv)
     if not out.endswith(".html") or os.path.basename(out) == ".html":
         raise Refusal("The out name is wrong", "%s does not end in .html" % out, "name it sheet.html")
+    shown_out = out.replace("\\", "/")
     given = os.path.dirname(out) or "."
     if not os.path.isdir(given):
-        raise Refusal("%s is missing" % given, "contact.py writes into a folder that exists, as OUT names it",
+        raise Refusal("%s is missing" % given.replace("\\", "/"),
+                      "contact.py writes into a folder that exists, as OUT names it",
                       "run frames.py or thumbs.py first, or name an existing folder")
     where = real_out(out)
     if os.path.lexists(where):
-        raise Refusal("%s is already there" % out, "contact.py never writes over a sheet",
+        raise Refusal("%s is already there" % shown_out, "contact.py never writes over a sheet",
                       "move the old sheet to _archive/ first")
-    out_place(ws, out, where)
+    out_place(ws, shown_out, where)
     items = read_list(listing)
     refuse_outside(ws, listing, items)
     pictures = [item[0] for item in items if item[0] != COMMENT]
@@ -369,8 +393,8 @@ def contact(argv):
             raise Refusal("%s appears twice in %s" % (ident, listing), "an id names one picture",
                           "make the list again with frames.py or thumbs.py")
     with session(ws, "contact") as folder:
-        write_new(folder, where, out, render(items, where, ws, title).encode("utf-8"))
-    print("%s: %d pictures" % (out, len(pictures)))
+        write_new(folder, where, shown_out, render(items, where, ws, title).encode("utf-8"))
+    print("%s: %d pictures" % (shown_out, len(pictures)))
     return 0
 
 

@@ -545,6 +545,9 @@ class DesignKitTest(TmpCase):
                 self.assertTrue(reason and reason.startswith("WERK-GUARD: this run has passed"), reason)
 
     def test_sample_pngs_match_their_names(self):
+        import struct
+        import zlib
+
         found = 0
         for sample in ("good", "bad"):
             for here, _, names in os.walk(os.path.join(KIT, "samples", sample)):
@@ -554,8 +557,17 @@ class DesignKitTest(TmpCase):
                     found += 1
                     with self.subTest(sample=sample, name=name):
                         width = int(re.match(r"^[a-z0-9-]+-(390|1280)\.png$", name).group(1))
+                        expected_width = PLANTED.get((sample, name), width)
+                        expected = png_bytes(expected_width, 1)
                         with open(os.path.join(here, name), "rb") as handle:
-                            self.assertEqual(handle.read(), png_bytes(PLANTED.get((sample, name), width), 1))
+                            actual = handle.read()
+                        # Signature + IHDR (first 33 bytes) and IEND (last 12 bytes) match; IDAT
+                        # decompresses to the exact same grey pixel row across zlib implementations.
+                        self.assertEqual(actual[:33], expected[:33])
+                        self.assertEqual(actual[-12:], expected[-12:])
+                        idat_len = struct.unpack(">I", actual[33:37])[0]
+                        self.assertEqual(actual[37:41], b"IDAT")
+                        self.assertEqual(zlib.decompress(actual[41:41 + idat_len]), b"\x00" + b"\x80" * expected_width)
         self.assertEqual(found, 24)
 
     def test_old_software_workspace_still_healthy(self):

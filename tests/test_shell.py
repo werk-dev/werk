@@ -58,7 +58,7 @@ def words(tokens):
 
 def targets(cmd):
     """The targets of cmd as full paths, with /w as the session folder."""
-    return [os.path.normpath(os.path.join(base, path)) for path, base in shell.bash_targets(cmd, "/w")]
+    return [os.path.normpath(os.path.join(base, path)).replace("\\", "/") for path, base in shell.bash_targets(cmd, "/w")]
 
 
 class ContractLexTest(unittest.TestCase):
@@ -332,6 +332,7 @@ class WindowsShellTest(unittest.TestCase):
         self.assertEqual(self.targets(r'echo hi >> _archive\old.md'), ["/w/_archive/old.md"])
         self.assertEqual(self.targets(r'cd /d footage && echo hi > a.txt'), ["/w/footage/a.txt"])
         self.assertEqual(self.targets(r'cd footage & del a.txt'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets("cd C:\\outside && true &\nrm notes.md"), ["/w/notes.md"])
 
     def test_windows_recursive_removals(self):
         self.assertEqual(self.removals(r'Remove-Item -Recurse -Force footage'), ["/w/footage"])

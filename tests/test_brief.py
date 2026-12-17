@@ -379,11 +379,12 @@ class BriefTest(TmpCase):
 
     def test_hook_wrapper_from_root_and_subfolder(self):
         wrapper = os.path.join(PLUGIN, "bin", "ws-hook")
+        cmd = [sys.executable, "-I", "-B", wrapper] if os.name == "nt" else [wrapper]
         for layout in LAYOUTS:
             ws, root, sub = make_workspace(layout)
             for where in (root, sub):
                 with self.subTest(layout=layout, where=where):
-                    result = subprocess.run([wrapper, "brief", "--hook"], cwd=where,
+                    result = subprocess.run(cmd + ["brief", "--hook"], cwd=where,
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]

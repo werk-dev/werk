@@ -210,7 +210,7 @@ def read_manifest(path):
         raise ValueError("%s cannot be read: %s" % (name, error.strerror))
     except UnicodeDecodeError:
         raise ValueError("%s is not UTF-8 text" % name)
-    lines = text.split("\n")
+    lines = text.replace("\r\n", "\n").split("\n")
     if lines[-1] == "":
         lines.pop()
     if not lines or lines[0] != MANIFEST_HEADER:
@@ -512,21 +512,24 @@ def last_line(err):
     return ([line.strip() for line in err.splitlines() if line.strip()] or [""])[-1]
 
 
-def run_program(argv, what, next_step, check=True):
+def run_program(argv, what, next_step, check=True, cwd=None):
     """Run one ffmpeg or exiftool argument list; returns (exit code, stdout bytes, stderr text). With check, a
     non-zero exit is told as what, with the program's last stderr line in the Why."""
+    prog = os.path.basename(argv[0])
+    if os.name == "nt" and prog.lower().endswith((".cmd", ".bat", ".exe")):
+        prog = os.path.splitext(prog)[0]
     try:
-        result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        result = subprocess.run(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
-        raise Refusal(what, "%s ran past %d s" % (os.path.basename(argv[0]), TIMEOUT), next_step)
+        raise Refusal(what, "%s ran past %d s" % (prog, TIMEOUT), next_step)
     except OSError as error:
-        raise Refusal(what, "%s did not start: %s" % (os.path.basename(argv[0]), error.strerror),
+        raise Refusal(what, "%s did not start: %s" % (prog, error.strerror),
                       "install it with /werk:tools")
     err = result.stderr.decode("utf-8", "replace")
     if check and result.returncode != 0:
         last = last_line(err)
-        raise Refusal(what, "%s exited %d%s" % (os.path.basename(argv[0]), result.returncode,
+        raise Refusal(what, "%s exited %d%s" % (prog, result.returncode,
                                                 ": " + last if last else ""), next_step)
     return result.returncode, result.stdout, err
 
@@ -539,17 +542,27 @@ def read_tags(exiftool, paths, tags, shown, next_step):
     found = {}
     for start in range(0, len(unique), BATCH):
         batch = unique[start:start + BATCH]
-        code, out, err = run_program([exiftool, "-json", "-n"] + ["-" + tag for tag in tags] + batch,
-                                     "exiftool could not read %s" % shown(batch[0]), next_step, check=False)
+        cwd = None
+        call_batch = batch
+        if os.name == "nt" and batch:
+            try:
+                cwd = os.path.commonpath([os.path.dirname(os.path.abspath(p)) for p in batch])
+                call_batch = [os.path.relpath(os.path.abspath(p), cwd) for p in batch]
+            except ValueError:
+                cwd = None
+                call_batch = batch
+        code, out, err = run_program([exiftool, "-json", "-n"] + ["-" + tag for tag in tags] + call_batch,
+                                     "exiftool could not read %s" % shown(batch[0]), next_step, check=False, cwd=cwd)
         try:
             entries = json.loads(out.decode("utf-8", "replace")) if out.strip() else []
             read = {entry["SourceFile"]: entry for entry in entries
                     if isinstance(entry, dict) and "SourceFile" in entry}
-            by_norm = {os.path.normcase(os.path.normpath(k)): v for k, v in read.items()}
+            by_norm = {os.path.normcase(os.path.normpath(os.path.abspath(
+                os.path.join(cwd, k) if cwd and not os.path.isabs(k) else k))): v for k, v in read.items()}
         except (ValueError, TypeError):
             read, by_norm = {}, {}
         for path in batch:
-            entry = read.get(path) or by_norm.get(os.path.normcase(os.path.normpath(path)))
+            entry = read.get(path) or by_norm.get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
             if entry is None:
                 last = last_line(err)
                 raise Refusal("%s cannot be read by exiftool" % shown(path),
@@ -664,7 +677,7 @@ def jobs(ws, run, picks, edits, manifest, root):
             raise Refusal("edits.md: %s has no row" % ident, "export.py exports each pick as its row says",
                           "add a row for %s to edits.md" % ident)
         row, name = rows[ident], files[ident]
-        original = os.path.join(ws, "originals", name)
+        original = os.path.join(ws, "originals", *name.split("/"))
         shown = "originals/" + name
         if not os.path.isfile(original) or not _same_root(root, os.path.realpath(original)):
             raise Refusal("%s is missing" % shown, "the manifest lists it as %s" % ident,
@@ -675,7 +688,7 @@ def jobs(ws, run, picks, edits, manifest, root):
                           "ffmpeg may not read RAW or HEIC, so such a pick exports only from an edited JPEG, PNG "
                           "or TIFF", "save the edited file as edited/%s/%s.jpg and mark the row edited" % (run, ident))
         if row["kind"] == "edited":
-            source, source_shown = os.path.join(ws, row["file"]), row["file"]
+            source, source_shown = os.path.join(ws, *row["file"].split("/")), row["file"]
             if row["file"].split("/")[1] == run and not os.path.isfile(source):
                 raise Refusal("%s is missing" % source_shown, "the row of %s is edited" % ident,
                               "save the edited file there, then run export.py again")

@@ -392,7 +392,7 @@ def changed_files(root, base, ws):
     if diff[0] != 0 or others[0] != 0:
         return None
     names = diff[1].split("\0") + others[1].split("\0")
-    inside = os.path.relpath(ws, root)
+    inside = os.path.relpath(ws, root).replace("\\", "/")
     return sorted(set(name for name in names if name.lower().endswith(FRONT_END)
                       and os.path.isfile(os.path.join(root, name))
                       and inside != "." and not name.startswith(inside + "/")))
@@ -440,7 +440,7 @@ def listed_files(text, root):
             return listed, "build.md: %s is outside the project" % path
         if not os.path.isfile(real):
             return listed, "build.md: %s does not exist" % path
-        listed.append(os.path.normpath(path))
+        listed.append(os.path.normpath(path).replace("\\", "/"))
     return listed, None
 
 
@@ -478,7 +478,7 @@ def to_scan(ws, folder, root, text):
         for name in names:
             if name.lower().endswith(FRONT_END):
                 path = os.path.join(here, name)
-                files.append((os.path.relpath(path, folder), path, None))
+                files.append((os.path.relpath(path, folder).replace("\\", "/"), path, None))
     return sorted(files), None
 
 

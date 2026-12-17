@@ -388,7 +388,10 @@ def run_ffmpeg(argv, what, next_step):
     err = result.stderr.decode("utf-8", "replace")
     if result.returncode != 0:
         last = ([line.strip() for line in err.splitlines() if line.strip()] or [""])[-1]
-        raise Refusal(what, "%s exited %d%s" % (os.path.basename(argv[0]), result.returncode,
+        prog = os.path.basename(argv[0])
+        if os.name == "nt" and prog.lower().endswith((".cmd", ".bat", ".exe")):
+            prog = os.path.splitext(prog)[0]
+        raise Refusal(what, "%s exited %d%s" % (prog, result.returncode,
                                                 ": " + last if last else ""), next_step)
     return result.stdout.decode("utf-8", "replace"), err
 
@@ -612,7 +615,7 @@ def frames(argv):
             lines.append("%s\tstages/%s/output/%s/frames/%s.jpg\t%s\n" % (shot["id"], STAGE, run, shot["id"],
                                                                          caption(shot)))
         sheet = os.path.join(folder, "sheet.tsv")
-        with open(sheet, "w", encoding="utf-8") as handle:
+        with open(sheet, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("".join(lines))
         place(ws, run, "stages/%s/output/%s" % (STAGE, run), made, sheet)
     print("stages/%s/output/%s/sheet.tsv: %d frames" % (STAGE, run, len(shots)))

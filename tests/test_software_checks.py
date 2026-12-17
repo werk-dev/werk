@@ -48,7 +48,7 @@ def put(folder, name, text):
 
 def run_check(stage, ws, folder, path=None):
     """(exit code, fact line, verdict line, all output): the last two printed lines."""
-    env = None if path is None else {"PATH": path}
+    env = None if path is None else dict(os.environ, PATH=path)
     result = subprocess.run([sys.executable, "-I", os.path.join(CHECKS, stage + ".py"), ws, folder],
                             cwd=ws, capture_output=True, text=True, env=env)
     lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
@@ -247,7 +247,9 @@ class BuildCheckTest(TmpCase):
             with self.subTest(layout=layout, mark=mark):
                 ws = workspace(layout, mark)
                 where = os.path.join(ws, "where")
-                checks_md(ws, [("pwd", 'pwd > "%s"' % where)])
+                cmd = ('"%s" -c "import os; print(os.getcwd())" > "%s"' % (sys.executable, where)
+                       if os.name == "nt" else 'pwd > "%s"' % where)
+                checks_md(ws, [("pwd", cmd)])
                 expected = ws if layout == "root" else os.path.dirname(ws)
                 self.assertEqual(self.check(ws)[:2], (0, "ran 1 commands in %s" % expected))
                 with open(where, encoding="utf-8") as handle:

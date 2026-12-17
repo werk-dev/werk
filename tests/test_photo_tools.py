@@ -175,6 +175,8 @@ class IngestTest(TmpCase):
                                   ["p0005", "b.jpg"]])
 
     def test_ingest_refuses_tab_in_name(self):
+        if os.name == "nt":
+            self.skipTest("NTFS forbids tab and newline characters in filenames")
         for name in ("a\tb.jpg", "line\nbreak.jpg"):
             with self.subTest(name=name):
                 ws = photo_workspace()

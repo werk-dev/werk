@@ -143,7 +143,7 @@ def read_manifest(path):
         raise ValueError("%s cannot be read: %s" % (name, error.strerror))
     except UnicodeDecodeError:
         raise ValueError("%s is not UTF-8 text" % name)
-    lines = text.split("\n")
+    lines = text.replace("\r\n", "\n").split("\n")
     if lines[-1] == "":
         lines.pop()
     if not lines or lines[0] != MANIFEST_HEADER:

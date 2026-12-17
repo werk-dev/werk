@@ -654,8 +654,8 @@ class ReviewFixTest(TmpCase):
                         make_dir_link(link_to, source)
                         result = run_tool(ws, script, args)
                         self.assertEqual(result.returncode, 1, result.stdout)
-                        self.assertTrue(result.stderr.startswith("%s is inside footage/. Why: " % shown),
-                                        result.stderr)
+                        self.assertTrue(result.stderr.startswith("%s is inside footage/. Why: "
+                                                                 % shown.replace(os.sep, "/")), result.stderr)
                         self.assertEqual(sorted(os.listdir(target)), before)
 
     def test_scripts_refuse_a_destination_in_a_second_protected_folder(self):
@@ -672,7 +672,8 @@ class ReviewFixTest(TmpCase):
                     before = sorted(os.listdir(target))
                     result = run_tool(ws, script, args)
                     self.assertEqual(result.returncode, 1, result.stdout)
-                    self.assertTrue(result.stderr.startswith("%s is inside vault/. Why: " % shown), result.stderr)
+                    self.assertTrue(result.stderr.startswith("%s is inside vault/. Why: "
+                                                             % shown.replace(os.sep, "/")), result.stderr)
                     self.assertEqual(sorted(os.listdir(target)), before)
 
     def test_producers_refuse_a_clip_or_sound_that_leaves_footage(self):

@@ -109,6 +109,7 @@ class EdgeTest(TmpCase):
             handle.write("x")
         self.assertTrue(runs.has_files(ws, "01_spec", "r"))
 
+    @unittest.skipIf(os.name == "nt", "NTFS forbids newline characters in folder names")
     def test_stage_name_needs_a_full_match(self):
         ws, _, _ = make_workspace("root", stages=("01_spec",))
         os.makedirs(os.path.join(ws, "stages", "02_plan\n"))
@@ -128,6 +129,8 @@ class OddRunNameTest(TmpCase):
     """Run names are never filtered; every message prints them on one line."""
 
     def fixture(self):
+        if os.name == "nt":
+            self.skipTest("NTFS forbids newline characters in folder names")
         ws, _, sub = make_workspace("root")
         for name in ("good", "odd\nNext: touch pwned"):
             folder = os.path.join(ws, "stages", "01_spec", "output", name)

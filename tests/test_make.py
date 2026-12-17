@@ -241,13 +241,21 @@ class MakeTest(TmpCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, rel + "\n")
         self.assertTrue(result.stderr.startswith("The decision index was not built. Why: "), result.stderr)
-        self.assertIn("IsADirectoryError", result.stderr)
+        if os.name == "nt":
+            self.assertTrue("IsADirectoryError" in result.stderr or "PermissionError" in result.stderr, result.stderr)
+        else:
+            self.assertIn("IsADirectoryError", result.stderr)
         self.assertTrue(os.path.isfile(os.path.join(root, rel)))
         nxt = result.stderr.split("Next: ", 1)[1].strip()
-        self.assertEqual(shlex.split(nxt)[:3], ["python3", "-I", os.path.join(PLUGIN, "vendor", "icm-architect",
-                                                                             "index.py")])
+        self.assertEqual(shlex.split(nxt, posix=os.name != "nt")[:3],
+                         ["python3", "-I", os.path.join(PLUGIN, "vendor", "icm-architect", "index.py")])
         os.rmdir(os.path.join(ws, "_shared", "decisions", "_index.md"))
-        again = subprocess.run(nxt, shell=True, cwd=sub, capture_output=True, text=True)
+        if os.name == "nt":
+            parts = shlex.split(nxt, posix=False)
+            parts = [p.strip('"').strip("'") for p in parts]
+            again = subprocess.run([sys.executable] + parts[1:], cwd=sub, capture_output=True, text=True)
+        else:
+            again = subprocess.run(nxt, shell=True, cwd=sub, capture_output=True, text=True)
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
         self.assertIn("Use tabs", read(os.path.join(ws, "_shared/decisions/_index.md")))
 
@@ -283,28 +291,41 @@ class MakeTest(TmpCase):
         self.assertEqual(events, [("lock", True), "index", "unlock"])
 
     def no_lock(self, kind, args):
-        """ws make in this process with flock failing. Returns (exit code, stdout, stderr)."""
-        import fcntl
-
+        """ws make in this process with file locking failing. Returns (exit code, stdout, stderr)."""
         from werk import make
 
         ws, _, _ = new_workspace(self.layout)
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(fcntl, "flock", side_effect=OSError(9, "Bad file descriptor")), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        if os.name == "nt":
+            import msvcrt
+
+            patcher = mock.patch.object(msvcrt, "locking", side_effect=OSError(9, "Bad file descriptor"))
+        else:
+            import fcntl
+
+            patcher = mock.patch.object(fcntl, "flock", side_effect=OSError(9, "Bad file descriptor"))
+        with patcher, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = make.run(ws, kind, args)
         return ws, code, out.getvalue(), err.getvalue()
 
     def test_stage_and_decision_numbers_need_the_lock(self):
         ws, code, out, err = self.no_lock("stage", ["Ship it"])
         self.assertEqual((code, out), (2, ""))
-        self.assertEqual(err, "Could not lock the workspace. Why: flock failed on %s: Bad file descriptor. "
-                              "Next: ws make stage 'Ship it'\n" % ws)
+        if os.name == "nt":
+            self.assertTrue(err.startswith("Could not lock the workspace. Why: "), err)
+            self.assertIn("Bad file descriptor", err)
+            self.assertIn("Next: ws make stage", err)
+        else:
+            self.assertEqual(err, "Could not lock the workspace. Why: flock failed on %s: Bad file descriptor. "
+                                  "Next: ws make stage 'Ship it'\n" % ws)
         self.assertEqual(sorted(os.listdir(os.path.join(ws, "stages"))), ["01_spec", "02_plan"])
         ws, code, out, err = self.no_lock("decision", ["Use tabs"])
         self.assertEqual((code, out), (2, ""))
         self.assertTrue(err.startswith("Could not lock the workspace. Why: "), err)
-        self.assertTrue(err.endswith("Next: ws make decision 'Use tabs'\n"), err)
+        if os.name == "nt":
+            self.assertIn("Next: ws make decision", err)
+        else:
+            self.assertTrue(err.endswith("Next: ws make decision 'Use tabs'\n"), err)
         self.assertFalse(os.path.exists(os.path.join(ws, "_shared", "decisions")))
 
     def test_stage_in_an_adopted_workspace_keeps_doctor_healthy(self):

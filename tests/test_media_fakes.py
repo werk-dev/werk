@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import time
 import unittest
@@ -24,6 +25,11 @@ class FakeMediaCase(TmpCase):
             return handle.read()
 
     def run_tool(self, argv):
+        argv = list(argv)
+        if os.name == "nt" and argv:
+            resolved = shutil.which(argv[0], path=self.env["PATH"])
+            if resolved:
+                argv[0] = resolved
         return subprocess.run(argv, capture_output=True, text=True, env=self.env)
 
     def probe(self, path):

@@ -511,10 +511,18 @@ class RecordFolderTest(TmpCase):
                 ws = video_workspace()
                 render(ws, mode)
                 folder = os.path.join(ws, "stages", stage, "output", RUN)
+                for root, _, names in os.walk(folder):
+                    for name in names:
+                        os.chmod(os.path.join(root, name), 0o644)
                 shutil.rmtree(folder)
                 put(folder, "not a folder\n")
-                self.assertEqual(self.run_on(ws, stage, folder),
-                                 (1, "stages/%s/output/%s cannot be listed (Not a directory)" % (stage, RUN)))
+                code, line = self.run_on(ws, stage, folder)
+                if os.name == "nt":
+                    self.assertEqual(code, 1)
+                    self.assertTrue(line.startswith("stages/%s/output/%s cannot be listed (" % (stage, RUN)), line)
+                else:
+                    self.assertEqual((code, line),
+                                     (1, "stages/%s/output/%s cannot be listed (Not a directory)" % (stage, RUN)))
 
     @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "requires POSIX non-root chmod")
     def test_a_record_folder_that_cannot_be_listed(self):
@@ -816,6 +824,7 @@ class NotAFileTest(TmpCase):
                     ws = video_workspace()
                     render(ws, mode)
                     path = os.path.join(ws, name.split(": ", 1)[1])
+                    os.chmod(path, 0o644)
                     os.remove(path)
                     if kind == "folder":
                         os.makedirs(path)

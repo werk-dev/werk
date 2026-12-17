@@ -204,13 +204,15 @@ class ShotTest(TmpCase):
         env = {"PATH": folder}
         for name in shot.PATH_NAMES:
             with self.subTest(name=name):
-                self.assertEqual(shot.find_browser(env, apps=())[0], found[name])
+                self.assertEqual(os.path.normcase(shot.find_browser(env, apps=())[0]), os.path.normcase(found[name]))
                 os.remove(found[name])
         self.assertEqual(shot.find_browser(env, apps=())[0], None)
         mine = fake_browser(folder, "mine")
         chrome = fake_browser(folder, "google-chrome")
-        self.assertEqual(shot.find_browser(dict(env, WERK_BROWSER=mine), apps=())[0], mine)
-        self.assertEqual(shot.find_browser(dict(env, WERK_BROWSER="mine"), apps=())[0], mine)
+        self.assertEqual(os.path.normcase(shot.find_browser(dict(env, WERK_BROWSER=mine), apps=())[0]),
+                         os.path.normcase(mine))
+        self.assertEqual(os.path.normcase(shot.find_browser(dict(env, WERK_BROWSER="mine"), apps=())[0]),
+                         os.path.normcase(mine))
         self.assertEqual(shot.find_browser(dict(env, WERK_BROWSER=""), apps=()),
                          (None, "WERK_BROWSER is set and empty, which turns the browser off"))
         with self.assertRaises(shot.Refusal):
@@ -221,7 +223,8 @@ class ShotTest(TmpCase):
         self.assertEqual(shot.find_browser(empty, apps=(app,), platform="darwin")[0], app)
         self.assertEqual(shot.find_browser(empty, apps=(app,), platform="linux")[0], None)
         self.assertEqual(shot.find_browser(empty, apps=(os.path.dirname(app),), platform="darwin")[0], None)
-        self.assertEqual(shot.find_browser(env, apps=(app,), platform="darwin")[0], chrome)
+        self.assertEqual(os.path.normcase(shot.find_browser(env, apps=(app,), platform="darwin")[0]),
+                         os.path.normcase(chrome))
         self.assertEqual(shot.find_browser(empty, apps=(app,), platform="win32")[0], app)
         # Windows default Chrome/Chromium/Edge discovery via LOCALAPPDATA / PROGRAMFILES
         win_root = make_tmp()
@@ -369,6 +372,8 @@ class SheetTest(TmpCase):
         self.assertEqual(scratch_files(ws), [])
 
     def test_sheet_mode_is_a_plain_file_mode(self):
+        if os.name == "nt":
+            self.skipTest("POSIX umask and 0o644 mode bits")
         ws = design_workspace()
         self.drafts(ws, ("a", "b"))
         mask = os.umask(0o022)

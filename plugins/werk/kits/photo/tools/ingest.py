@@ -140,7 +140,7 @@ def read_manifest(path):
         raise ValueError("%s cannot be read: %s" % (name, error.strerror))
     except UnicodeDecodeError:
         raise ValueError("%s is not UTF-8 text" % name)
-    lines = text.split("\n")
+    lines = text.replace("\r\n", "\n").split("\n")
     if lines[-1] == "":
         lines.pop()
     if not lines or lines[0] != MANIFEST_HEADER:
@@ -538,7 +538,7 @@ def ingest(argv):
     top, shown = shoot_folder(root, brief["folder"])
     photos, others = photos_under(top, root, os.path.realpath(ws))
     if not photos:
-        raise Refusal("%s holds no photo" % shown.rstrip("/"), "ingest.py takes the files whose extension is %s"
+        raise Refusal("%s holds no photo" % shown.replace("\\", "/").rstrip("/"), "ingest.py takes the files whose extension is %s"
                       % ", ".join(sorted(KINDS)), "name a folder of the shoot in brief.md, or add the photos there")
     records = "stages/%s/output/%s" % (STAGE, run)
     for relative in (records, "_archive/%s" % STAGE):

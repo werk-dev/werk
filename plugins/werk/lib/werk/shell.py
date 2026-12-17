@@ -426,7 +426,7 @@ class _Finder(object):
     def target(self, word, here, recursive=False):
         if word.unresolved or not word:
             return
-        if os.path.isabs(word):
+        if os.path.isabs(word) or word.startswith("/"):
             found = (str(word), here or self.cwd)
         elif here is not None:
             # a leading ~ here is literal (quoted), so it must not be expanded later
@@ -645,7 +645,7 @@ def _change_folder(name, args, here):
         return None
     if name == "pushd" and word[:1] in "+-" and _ascii_digits(word[1:]):
         return None
-    if os.path.isabs(word):
+    if os.path.isabs(word) or word.startswith("/"):
         return os.path.normpath(word)
     if here is None:
         return None
@@ -907,7 +907,8 @@ class _WinLexer(object):
                 self.op(two)
                 self.i += 2
             elif char == "&":
-                self.op("&")
+                rest = text[self.i + 1:].lstrip(" \t\r")
+                self.op("&" if (not rest or rest.startswith("\n")) else ";")
                 self.i += 1
             elif char == "|":
                 self.op("|")
@@ -1022,7 +1023,7 @@ class _WinFinder(object):
             stack.append(self._walk(*inner))
 
     def _walk(self, items, here):
-        for andor, _ in items:
+        for andor, background in items:
             now = here
             for pipe in andor:
                 if len(pipe) > 1:
@@ -1030,7 +1031,8 @@ class _WinFinder(object):
                         yield from self._command(cmd, now)
                 else:
                     now = yield from self._command(pipe[0], now)
-            here = now  # in cmd.exe, & is a sequential separator
+            if not background:
+                here = now
 
     def _change(self, target_word, here):
         if target_word is None or target_word.unresolved or not target_word or target_word == "-":

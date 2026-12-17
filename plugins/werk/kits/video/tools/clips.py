@@ -415,7 +415,7 @@ def write_lists(made, run, number, shown, clips, sounds, skipped):
         lines.append("\t".join([sound["id"], "sound", sound["path"], two_decimals(sound["seconds"]), "-", "-",
                                 "audio"]) + "\n")
     for name, text in (("clips.tsv", lines), ("sheet.tsv", sheet)):
-        with open(os.path.join(made, name), "w", encoding="utf-8") as handle:
+        with open(os.path.join(made, name), "w", encoding="utf-8", newline="\n") as handle:
             handle.write("".join(text))
 
 
@@ -461,7 +461,7 @@ def clips(argv):
             raise Refusal("footage/%s has a tab or a line break in its name" % path.replace("\t", " "),
                           "clips.tsv splits its columns by tabs and its lines by line breaks",
                           "rename the file in footage/ and run clips.py again")
-        info = probe(ffprobe, os.path.join(root, path))
+        info = probe(ffprobe, os.path.join(root, *path.split("/")))
         if info is None:
             skipped += 1
             continue
@@ -483,7 +483,7 @@ def clips(argv):
         kept = []
         for number, clip in enumerate(clips_found, 1):
             clip["id"] = "c%03d" % (len(kept) + 1)
-            if strip(ffmpeg, folder, "try%d" % number, clip, os.path.join(root, clip["path"]),
+            if strip(ffmpeg, folder, "try%d" % number, clip, os.path.join(root, *clip["path"].split("/")),
                      os.path.join(made, clip["id"] + ".jpg")):
                 kept.append(clip)
             else:

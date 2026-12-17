@@ -5,13 +5,13 @@ for %%P in (python3 python) do (
     %%P -I -B -c "import sys; raise SystemExit(0 if sys.version_info[0] >= 3 else 1)" >nul 2>nul
     if not errorlevel 1 (
         %%P -I -B "%HOOK%" %*
-        exit /b %errorlevel%
+        exit /b !errorlevel!
     )
 )
 py -3 -I -B -c "import sys; raise SystemExit(0)" >nul 2>nul
 if not errorlevel 1 (
     py -3 -I -B "%HOOK%" %*
-    exit /b %errorlevel%
+    exit /b !errorlevel!
 )
 if /i "%WERK_HARNESS%"=="antigravity" (
     echo {}

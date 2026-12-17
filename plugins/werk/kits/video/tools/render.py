@@ -415,7 +415,10 @@ def run_ffmpeg(argv, what, next_step):
     err = result.stderr.decode("utf-8", "replace")
     if result.returncode != 0:
         last = ([line.strip() for line in err.splitlines() if line.strip()] or [""])[-1]
-        raise Refusal(what, "%s exited %d%s" % (os.path.basename(argv[0]), result.returncode,
+        prog = os.path.basename(argv[0])
+        if os.name == "nt" and prog.lower().endswith((".cmd", ".bat", ".exe")):
+            prog = os.path.splitext(prog)[0]
+        raise Refusal(what, "%s exited %d%s" % (prog, result.returncode,
                                                 ": " + last if last else ""), next_step)
     return result.stdout.decode("utf-8", "replace"), err
 
@@ -584,7 +587,7 @@ def build(ffmpeg, ffprobe, ws, folder, shots, row, brief, size, again):
                           "the clip ends before the shot does", "choose a longer clip or fewer frames in shots.md")
         cuts.append(out)
     listing = os.path.join(folder, "cuts.txt")
-    with open(listing, "w", encoding="utf-8") as handle:
+    with open(listing, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("".join(concat_line(cut) for cut in cuts))
     joined = os.path.join(folder, "joined.mp4")
     run_ffmpeg([ffmpeg] + START + ["-n", "-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", joined],
@@ -592,7 +595,7 @@ def build(ffmpeg, ffprobe, ws, folder, shots, row, brief, size, again):
     if brief["sound"] is None:
         return joined
     frames = sum(shot["frames"] for shot in shots)
-    return add_sound(ffmpeg, folder, joined, os.path.join(ws, "footage", brief["sound"]), brief["sound"], row,
+    return add_sound(ffmpeg, folder, joined, os.path.join(ws, "footage", *brief["sound"].split("/")), brief["sound"], row,
                      brief["seconds"], frames, again)
 
 
