@@ -9,7 +9,7 @@ Werk supports Claude Code, Codex, Antigravity and Grok Build. claude.ai refuses 
 ## Install
 
 ```
-claude plugin marketplace add werk-dev/werk
+claude plugin marketplace add werk-labs/werk
 claude plugin install werk@werk
 ```
 

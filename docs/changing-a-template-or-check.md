@@ -51,7 +51,7 @@ not written yet.
 
 Each `{{value}}` in the file is replaced by text. A name that is not in the list stays as you wrote it. The file must be UTF-8 text.
 
-The plugin's own files are the best start. Read them on GitHub: [stage-CONTEXT.md](https://github.com/werk-dev/werk/blob/main/plugins/werk/templates/stage-CONTEXT.md), [check.py](https://github.com/werk-dev/werk/blob/main/plugins/werk/templates/check.py), [decision.md](https://github.com/werk-dev/werk/blob/main/plugins/werk/templates/decision.md) and [SKILL.md](https://github.com/werk-dev/werk/blob/main/plugins/werk/templates/SKILL.md).
+The plugin's own files are the best start. Read them on GitHub: [stage-CONTEXT.md](https://github.com/werk-labs/werk/blob/main/plugins/werk/templates/stage-CONTEXT.md), [check.py](https://github.com/werk-labs/werk/blob/main/plugins/werk/templates/check.py), [decision.md](https://github.com/werk-labs/werk/blob/main/plugins/werk/templates/decision.md) and [SKILL.md](https://github.com/werk-labs/werk/blob/main/plugins/werk/templates/SKILL.md).
 
 A new template changes only what `ws make` writes next. Files it made before stay as they are.
 
@@ -97,7 +97,7 @@ Templates, kit check scripts and the setup questions stay in the plugin. They ar
 - `_shared/werk.md`, and the reference files a kit puts in `_shared/`.
 - icm-architect's two scripts in `_tools/`: `links.py` and `index.py`.
 
-Werk has no upgrade command. When a version changes the layout, [UPGRADE.md](https://github.com/werk-dev/werk/blob/main/UPGRADE.md) has a section for it. Claude applies the section, shows you the diff and writes only after your yes.
+Werk has no upgrade command. When a version changes the layout, [UPGRADE.md](https://github.com/werk-labs/werk/blob/main/UPGRADE.md) has a section for it. Claude applies the section, shows you the diff and writes only after your yes.
 
 ## Limits
 

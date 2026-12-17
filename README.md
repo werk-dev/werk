@@ -45,7 +45,7 @@ You can also invoke Werk skills directly: `/werk:new` in Claude Code or Grok Bui
 ### Claude Code
 
 ```sh
-claude plugin marketplace add werk-dev/werk
+claude plugin marketplace add werk-labs/werk
 claude plugin install werk@werk
 ```
 
@@ -54,7 +54,7 @@ Invoke skills with `/werk:new`, `/werk:make`, `/werk:status`, `/werk:review`, `/
 ### Codex
 
 ```sh
-codex plugin marketplace add werk-dev/werk
+codex plugin marketplace add werk-labs/werk
 codex plugin add werk@werk
 ```
 
@@ -63,7 +63,7 @@ Restart Codex, approve the Werk hooks once when prompted, and invoke skills with
 ### Antigravity
 
 ```sh
-git clone https://github.com/werk-dev/werk.git ~/.werk
+git clone https://github.com/werk-labs/werk.git ~/.werk
 bash ~/.werk/scripts/install.sh --antigravity
 ```
 
@@ -72,7 +72,7 @@ Start a new session (`agy plugin list` shows `werk` with 8 skills, 1 agent, 1 ru
 ### Grok Build
 
 ```sh
-git clone https://github.com/werk-dev/werk.git ~/.werk
+git clone https://github.com/werk-labs/werk.git ~/.werk
 bash ~/.werk/scripts/install.sh --grok
 ```
 

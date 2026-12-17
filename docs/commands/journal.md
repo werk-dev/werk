@@ -72,7 +72,7 @@ With `--next` you write a note by hand. Without it, the command is the hook that
 - A new day starts a new file with the heading `# Journal <date>`. The hidden file `.last-summary` marks the cut-off for the verdicts. Only the hook moves it.
 - After the write it rebuilds `NOW.md` under the workspace lock.
 
-The plugin's [hooks.json](https://github.com/werk-dev/werk/blob/main/plugins/werk/hooks/hooks.json) runs the hook for `SessionEnd` and `PreCompact`.
+The plugin's [hooks.json](https://github.com/werk-labs/werk/blob/main/plugins/werk/hooks/hooks.json) runs the hook for `SessionEnd` and `PreCompact`.
 
 ## Exit codes
 

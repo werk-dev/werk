@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "description": "Build and run agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work.",
   "author": {
-    "name": "werk-dev",
-    "url": "https://github.com/werk-dev/werk"
+    "name": "werk-labs",
+    "url": "https://github.com/werk-labs/werk"
   },
   "homepage": "https://getwerk.dev",
-  "repository": "https://github.com/werk-dev/werk",
+  "repository": "https://github.com/werk-labs/werk",
   "license": "MIT",
   "skills": "./skills/",
   "hooks": "./hooks/hooks-codex.json",
@@ -15,7 +15,7 @@
     "displayName": "Werk",
     "shortDescription": "Agent workspaces with stages, checks, and a journal.",
     "longDescription": "Turns any folder or code repository into a workspace with numbered stages, written contracts, script-backed checks, a safety guard, and a session journal.",
-    "developerName": "werk-dev",
+    "developerName": "werk-labs",
     "category": "Developer Tools",
     "capabilities": ["Interactive", "Read", "Write"],
     "websiteURL": "https://getwerk.dev",

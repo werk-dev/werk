@@ -16,4 +16,4 @@ The guard is a best-effort reader of shell commands. It cannot see everything. [
 
 ## How to report
 
-Use GitHub private vulnerability reporting for `werk-dev/werk`. Open the Security tab of the repository and choose Report a vulnerability. Say what you did, what you expected and what happened. Do not open a public issue.
+Use GitHub private vulnerability reporting for `werk-labs/werk`. Open the Security tab of the repository and choose Report a vulnerability. Say what you did, what you expected and what happened. Do not open a public issue.

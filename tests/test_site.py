@@ -248,7 +248,7 @@ class SiteTest(unittest.TestCase):
                         line = text[text.rfind("\n", 0, match.start()) + 1:text.find("\n", match.end())]
                         self.assertRegex(line.lstrip(), r"^(?://|/\*|\*)", url)
                     else:
-                        self.assertTrue(url.startswith(("https://github.com/werk-dev/werk", "https://getwerk.dev",
+                        self.assertTrue(url.startswith(("https://github.com/werk-labs/werk", "https://getwerk.dev",
                                                         "http://www.w3.org/2000/svg")), url)
 
     def test_source_check_finds_a_request_to_another_host(self):
@@ -271,7 +271,7 @@ class SiteTest(unittest.TestCase):
             with self.subTest(fault=name):
                 self.assertNotEqual(outside_faults(text), [])
         for name, text in {
-            "a link to GitHub": '<a href="https://github.com/werk-dev/werk">x</a>',
+            "a link to GitHub": '<a href="https://github.com/werk-labs/werk">x</a>',
             "a protocol-relative link": '<a href="//example.com/x">x</a>',
             "a canonical link": '<link rel="canonical" href="https://getwerk.dev/">',
             "a local image": '<img src="/x.png">',
@@ -306,7 +306,7 @@ class SiteTest(unittest.TestCase):
             result = check_links(root)
             self.assertEqual((result.returncode, result.stdout), (1, "s.css: //cdn.example/x.png is an outside request\n"))
         with tempfile.TemporaryDirectory() as root:
-            write(root, "index.html", '<a href="https://github.com/werk-dev/werk">x</a> <a href="//example.com/x">y</a>'
+            write(root, "index.html", '<a href="https://github.com/werk-labs/werk">x</a> <a href="//example.com/x">y</a>'
                   '<link rel="canonical" href="https://getwerk.dev/"><img src="/s.svg">'
                   '<style>a { background: url(data:image/svg+xml,%3Csvg%3E) }</style>')
             write(root, "s.svg", "")
@@ -323,17 +323,17 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(command_faults(found, page), [])
         self.assertIn(["mkdir first-workspace", "cd first-workspace"], found)
         self.assertIn(["/werk:new", "/werk:make"], found)
-        self.assertIn(["claude plugin marketplace add werk-dev/werk", "claude plugin install werk@werk"], found)
+        self.assertIn(["claude plugin marketplace add werk-labs/werk", "claude plugin install werk@werk"], found)
         # The planted typo goes through the real extractor: one character of the install line changed, in each
         # of the three string forms, with the marketplace line left as it is.
         cta = read(os.path.join(SITE, "src", "components", "home", "InstallCta.astro"))
         self.assertIn("install werk@werk", cta)
         for quote in ("'", '"', "`"):
             with self.subTest(quote=quote):
-                source = "lines={[%sclaude plugin marketplace add werk-dev/werk%s, %sclaude plugin install werk@werx%s]}" % (
+                source = "lines={[%sclaude plugin marketplace add werk-labs/werk%s, %sclaude plugin install werk@werx%s]}" % (
                     quote, quote, quote, quote)
                 self.assertEqual(component_commands(source),
-                                 [["claude plugin marketplace add werk-dev/werk", "claude plugin install werk@werx"]])
+                                 [["claude plugin marketplace add werk-labs/werk", "claude plugin install werk@werx"]])
                 self.assertEqual(len(command_faults(component_commands(source), page)), 1)
         typo = component_commands(cta.replace("install werk@werk", "install werk@werx"))
         self.assertEqual(len(command_faults(typo, page)), 1)

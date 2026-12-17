@@ -18,10 +18,10 @@ from helpers import PLUGIN, ROOT
 from werk import cli
 
 DOCS = os.path.join(ROOT, "docs")
-REPO_BLOB = "https://github.com/werk-dev/werk/blob/main/"
+REPO_BLOB = "https://github.com/werk-labs/werk/blob/main/"
 
 ALLOWED_STARTS = ("ws ", "/werk:", "curl -fsSL https://getwerk.dev/install.sh | sh",
-                  "claude plugin marketplace add werk-dev/werk", "claude plugin install werk@werk",
+                  "claude plugin marketplace add werk-labs/werk", "claude plugin install werk@werk",
                   "claude plugin uninstall werk@werk",
                   "python3 -I _tools/", "ln -s ", "cd ", "git ", "mkdir ", "printf ")
 # "printf " is the one way an example can put a work file in a run folder: ws make run leaves only .gitkeep.
@@ -522,7 +522,7 @@ def _repositories(text):
 
 def address_faults(text):
     # type: (str) -> list
-    """Each owner/repository text names on GitHub other than werk-dev/werk and the projects CREDITS.md names."""
+    """Each owner/repository text names on GitHub other than werk-labs/werk and the projects CREDITS.md names."""
     with open(os.path.join(ROOT, "CREDITS.md"), encoding="utf-8") as handle:
-        allowed = {"werk-dev/werk"} | set(_repositories(handle.read()))
+        allowed = {"werk-labs/werk"} | set(_repositories(handle.read()))
     return [name for name in _repositories(text) if name not in allowed]

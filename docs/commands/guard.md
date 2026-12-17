@@ -36,7 +36,7 @@ You do not run it yourself. Werk wires it in with the plugin.
 - It finds the workspace from `cwd`, or from the folder it runs in. Outside a workspace it allows the call.
 - It reads `_meta/workspace.json` for the protected folders and the run lock, and the guard rules of the workspace's kit.
 - It writes nothing. It prints a deny line or nothing.
-- The plugin's [hooks.json](https://github.com/werk-dev/werk/blob/main/plugins/werk/hooks/hooks.json) runs it for the tools Write, Edit and Bash. The wrapper [ws-hook](https://github.com/werk-dev/werk/blob/main/plugins/werk/bin/ws-hook) walks up from the current folder to find `_meta/workspace.json`. It stays silent when there is none.
+- The plugin's [hooks.json](https://github.com/werk-labs/werk/blob/main/plugins/werk/hooks/hooks.json) runs it for the tools Write, Edit and Bash. The wrapper [ws-hook](https://github.com/werk-labs/werk/blob/main/plugins/werk/bin/ws-hook) walks up from the current folder to find `_meta/workspace.json`. It stays silent when there is none.
 
 ## Exit codes
 
@@ -62,5 +62,5 @@ Check what you typed against the usage line above. `ws help` lists every command
 ## Limits
 
 - The guard reads Write, Edit and plain shell commands. It is a best-effort reader, not a sandbox.
-- It cannot see paths held in variables, aliases, functions, `eval`, commands inside `sh -c`, and other programs that write. The [plugin README](https://github.com/werk-dev/werk/blob/main/plugins/werk/README.md) lists every limit.
+- It cannot see paths held in variables, aliases, functions, `eval`, commands inside `sh -c`, and other programs that write. The [plugin README](https://github.com/werk-labs/werk/blob/main/plugins/werk/README.md) lists every limit.
 - A guard that crashes lets the call through. Werk does not set `onFailure` to block, so a broken guard cannot lock you out of every tool. `ws doctor` checks that the guard runs.

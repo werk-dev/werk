@@ -23,7 +23,7 @@ curl -fsSL https://getwerk.dev/install.sh | sh
 Or install directly in Claude Code:
 
 ```sh
-claude plugin marketplace add werk-dev/werk
+claude plugin marketplace add werk-labs/werk
 claude plugin install werk@werk
 ```
 

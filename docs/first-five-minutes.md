@@ -49,16 +49,16 @@ This installs `ws` into `~/.local/bin/ws` and configures every supported harness
 If you prefer to install one harness by hand, run its command in a terminal and restart your agent session:
 
 ```sh
-claude plugin marketplace add werk-dev/werk
+claude plugin marketplace add werk-labs/werk
 claude plugin install werk@werk
 ```
 
 | Harness | Manual install | How to run skills |
 | --- | --- | --- |
-| Claude Code | `claude plugin marketplace add werk-dev/werk` then `claude plugin install werk@werk` | `/werk:new`, `/werk:make`, `/werk:status` |
-| Codex | `codex plugin marketplace add werk-dev/werk` then `codex plugin add werk@werk` | `$werk:new` or pick from `/skills` (slash `/` is built-in commands only) |
-| Antigravity | `git clone https://github.com/werk-dev/werk ~/.werk && bash ~/.werk/scripts/install.sh --antigravity` | `/new`, `/make`, `/status` or ask by name |
-| Grok Build | `git clone https://github.com/werk-dev/werk ~/.werk && bash ~/.werk/scripts/install.sh --grok` | `/werk:new` or `/new` |
+| Claude Code | `claude plugin marketplace add werk-labs/werk` then `claude plugin install werk@werk` | `/werk:new`, `/werk:make`, `/werk:status` |
+| Codex | `codex plugin marketplace add werk-labs/werk` then `codex plugin add werk@werk` | `$werk:new` or pick from `/skills` (slash `/` is built-in commands only) |
+| Antigravity | `git clone https://github.com/werk-labs/werk ~/.werk && bash ~/.werk/scripts/install.sh --antigravity` | `/new`, `/make`, `/status` or ask by name |
+| Grok Build | `git clone https://github.com/werk-labs/werk ~/.werk && bash ~/.werk/scripts/install.sh --grok` | `/werk:new` or `/new` |
 
 In Codex, click Approve once when prompted to trust the Werk hooks in your next session.
 

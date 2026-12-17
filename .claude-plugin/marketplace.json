@@ -1,7 +1,7 @@
 {
   "name": "werk",
   "owner": {
-    "name": "werk-dev"
+    "name": "werk-labs"
   },
   "description": "Werk: agent workspaces for any kind of work.",
   "plugins": [

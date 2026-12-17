@@ -1207,8 +1207,8 @@ class DocsTest(unittest.TestCase):
                 "WERK-GUARD: %s %s", "WERK-GUARD: _-",
                 "```", "",
                 "See [the missing page](missing.md), [a titled one](titled.md \"its title\") and ``[a span](spanned.md)``.",
-                "Also [hosts](https://github.com/werk-dev/werk/blob/main//etc/hosts) and "
-                "[up](https://github.com/werk-dev/werk/blob/main/../../etc/hosts).", ""])
+                "Also [hosts](https://github.com/werk-labs/werk/blob/main//etc/hosts) and "
+                "[up](https://github.com/werk-labs/werk/blob/main/../../etc/hosts).", ""])
             sh = " ".join(sh_faults(page))
             self.assertIn("ws make stag x", sh)
             self.assertIn("ws frobnicate", sh)
@@ -1240,7 +1240,7 @@ class DocsTest(unittest.TestCase):
             self.assertEqual(labels.form_faults, [])
             missing = [fault for fault in link_faults("commands/labels.md", labels) if "gone.md: names no page" in fault]
             self.assertEqual(len(missing), 2, missing)
-            blob = "https://github.com/werk-dev/werk/blob/main/CREDITS.md"
+            blob = "https://github.com/werk-labs/werk/blob/main/CREDITS.md"
             clean = self.plant(root, "commands/clean.md", [
                 "See [credits](%s \"or <https://example.org/x>\") and [again](<%s>)." % (blob, blob),
                 "An escaped bracket \\]( is plain text.", "[the label]\\!(gone.md)",
@@ -1258,13 +1258,13 @@ class DocsTest(unittest.TestCase):
                 doc_pages(os.path.join(root, "docs"))
 
     def test_address_check_reads_whole_segments(self):
-        self.assertEqual(address_faults("See github.com/werk-dev/werk and github.com/werk-dev/werk."), [])
-        self.assertEqual(address_faults("See github.com/werk-dev/werk.internal here."), ["werk-dev/werk.internal"])
-        self.assertEqual(address_faults("See github.com/werk-dev/werkshop here."), ["werk-dev/werkshop"])
-        self.assertEqual(address_faults("See github.com/werk-dev/werk./blob/main/README.md here."), ["werk-dev/werk."])
-        self.assertEqual(address_faults("See https://github.com/werk-dev/werk/blob/main/README.md."), [])
-        self.assertEqual(address_faults("See github.com/werk-dev/werk#readme and github.com/werk-dev/werk?tab=readme-ov-file."), [])
-        self.assertEqual(address_faults("See https://github.com/werk-dev?tab=repositories here."), [])
+        self.assertEqual(address_faults("See github.com/werk-labs/werk and github.com/werk-labs/werk."), [])
+        self.assertEqual(address_faults("See github.com/werk-labs/werk.internal here."), ["werk-labs/werk.internal"])
+        self.assertEqual(address_faults("See github.com/werk-labs/werkshop here."), ["werk-labs/werkshop"])
+        self.assertEqual(address_faults("See github.com/werk-labs/werk./blob/main/README.md here."), ["werk-labs/werk."])
+        self.assertEqual(address_faults("See https://github.com/werk-labs/werk/blob/main/README.md."), [])
+        self.assertEqual(address_faults("See github.com/werk-labs/werk#readme and github.com/werk-labs/werk?tab=readme-ov-file."), [])
+        self.assertEqual(address_faults("See https://github.com/werk-labs?tab=repositories here."), [])
 
     def test_troubleshooting_entries(self):
         self.assertIn("troubleshooting.md", doc_pages())
