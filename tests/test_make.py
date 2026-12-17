@@ -247,7 +247,8 @@ class MakeTest(TmpCase):
             self.assertIn("IsADirectoryError", result.stderr)
         self.assertTrue(os.path.isfile(os.path.join(root, rel)))
         nxt = result.stderr.split("Next: ", 1)[1].strip()
-        self.assertEqual(shlex.split(nxt, posix=os.name != "nt")[:3],
+        parsed_nxt = [p.strip("'\"") for p in shlex.split(nxt, posix=os.name != "nt")]
+        self.assertEqual(parsed_nxt[:3],
                          ["python3", "-I", os.path.join(PLUGIN, "vendor", "icm-architect", "index.py")])
         os.rmdir(os.path.join(ws, "_shared", "decisions", "_index.md"))
         if os.name == "nt":

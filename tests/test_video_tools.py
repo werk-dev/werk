@@ -166,7 +166,7 @@ class ContactTest(TmpCase):
         for out in outs:
             result = run_tool(ws, "contact.py", [listing, out])
             self.assertEqual((result.returncode, result.stderr), (0, ""))
-            self.assertEqual(result.stdout, "%s: 2 pictures\n" % out)
+            self.assertEqual(result.stdout, "%s: 2 pictures\n" % out.replace(os.sep, "/"))
         self.assertEqual(read_bytes(os.path.join(ws, outs[0])), read_bytes(os.path.join(ws, outs[1])))
         page = read_bytes(os.path.join(ws, outs[0])).decode()
         self.assertLess(page.index("<!-- made from shots.md abc -->"), page.index('<figure id="s01">'))
@@ -228,7 +228,8 @@ class ContactTest(TmpCase):
     def test_contact_refuses_existing_out_and_repeated_id(self):
         rows = [
             # (name, list lines, out, exit, stderr start)
-            ("out exists", ["s01\t\tone"], "sheet.html", "exists", "%s/sheet.html is already there. Why: " % STORY),
+            ("out exists", ["s01\t\tone"], "sheet.html", "exists",
+             "%s/sheet.html is already there. Why: " % STORY.replace(os.sep, "/")),
             ("repeated id", ["s01\t\tone", "s01\t\tagain"], "sheet.html", None, "s01 appears twice in "),
             ("empty", ["# made from shots.md abc"], "sheet.html", None, "The list is empty. Why: "),
             ("not html", ["s01\t\tone"], "sheet.txt", None, "The out name is wrong. Why: "),

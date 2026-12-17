@@ -87,12 +87,13 @@ class SurveyTest(TmpCase):
                 strips = [call for call in calls if "-filter_complex" in call]
                 self.assertEqual(len(strips), 3)
                 self.assertEqual(strips[0][strips[0].index("-filter_complex") + 1], "hstack=inputs=3")
+                shown_survey = SURVEY.replace(os.sep, "/")
                 self.assertEqual(text_of(ws, SURVEY, "sheet.tsv"), (
                     "# clips of footage/\n"
                     "c001\t%s/c001.jpg\tday/a clip.mp4, 10.01 s, 30000/1001 fps, 3840x2160, audio\n"
                     "c002\t%s/c002.jpg\tday/b.mp4, 40.00 s, 25/1 fps, 1920x1080, silent\n"
                     "c003\t%s/c003.jpg\tnight/c.mp4, 2.00 s, 50/1 fps, 1280x720, silent\n"
-                    % (SURVEY, SURVEY, SURVEY)))
+                    % (shown_survey, shown_survey, shown_survey)))
                 page = os.path.join(SURVEY, "clips.html")
                 result = run_tool(ws, "contact.py", [os.path.join(SURVEY, "sheet.tsv"), page])
                 self.assertEqual(result.returncode, 0, result.stderr)

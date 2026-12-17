@@ -1156,7 +1156,7 @@ class FinalFixTest(TmpCase):
         real_walk = os.walk
 
         def walk(top, onerror=None, **kwargs):
-            if onerror is not None:
+            if onerror is scaffold._raise:
                 onerror(PermissionError(errno.EACCES, "Permission denied", top))
                 return iter(())
             return real_walk(top, onerror=onerror, **kwargs)

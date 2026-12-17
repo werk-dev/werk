@@ -11,6 +11,7 @@ Standard library only and self-contained, so a copy works as a workspace kit.py.
 import glob
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -362,7 +363,8 @@ def describe(path, item):
 def git(root, *args):
     """(exit code, stdout) of a read-only git command in root."""
     try:
-        result = subprocess.run(["git", "-c", "core.quotepath=off"] + list(args), cwd=root,
+        git_exe = shutil.which("git") or "git"
+        result = subprocess.run([git_exe, "-c", "core.quotepath=off"] + list(args), cwd=root,
                                 capture_output=True, text=True, errors="replace",
                                 env=dict(os.environ, GIT_LITERAL_PATHSPECS="1"))
     except OSError:

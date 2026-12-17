@@ -224,7 +224,7 @@ def _script_copy(ws, name, plugin_copy, differs):
     if data is None:
         return WEAKENS, _fix("%s is missing" % rel, "%s && %s" % (
             paths.command(["mkdir", "-p", os.path.dirname(copy)]), copy_in))
-    if data != original:
+    if data.replace(b"\r\n", b"\n") != original.replace(b"\r\n", b"\n"):
         return differs, move_aside("differs from the plugin's copy")
     return None
 

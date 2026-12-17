@@ -224,7 +224,7 @@ class RecursiveRemovalTest(unittest.TestCase):
     """recursive_removals: the operands of rm with a recursive flag, in any cluster."""
 
     def removals(self, cmd):
-        return [os.path.normpath(os.path.join(base, path)) for path, base in shell.recursive_removals(cmd, "/w")]
+        return [os.path.normpath(os.path.join(base, path)).replace("\\", "/") for path, base in shell.recursive_removals(cmd, "/w")]
 
     def test_flags(self):
         for flags in ("-r", "-R", "-rf", "-fr", "-Rf", "-vfr", "--recursive", "-f -r", "'-rf'"):
