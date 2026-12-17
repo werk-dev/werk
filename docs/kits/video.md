@@ -84,7 +84,7 @@ The three others are [Nothing is deleted](../rules/nothing-is-deleted.md), [Only
 ## Tools
 
 - `python3` (required): the Werk program runs on it. macOS `brew install python`, Linux `sudo apt install python3`, Windows `winget install Python.Python.3`.
-- `ffmpeg` (required): cuts, drafts, renders and the checks read every clip with it. macOS `brew install ffmpeg`, Linux `sudo apt install ffmpeg`.
+- `ffmpeg` (required): cuts, drafts, renders and the checks read every clip with it. macOS `brew install ffmpeg`, Linux `sudo apt install ffmpeg`, Windows `winget install Gyan.FFmpeg`.
 
 `ws` itself never starts ffmpeg or ffprobe. Only the kit's scripts do, by argument list and never through a shell. A missing program is a failure with a line that says what to install, never a pass.
 
@@ -96,7 +96,7 @@ The three others are [Nothing is deleted](../rules/nothing-is-deleted.md), [Only
 - `_tools/contact.py`: lays pictures on one HTML contact sheet. The photo kit ships the same file.
 - `_tools/frames.py`: takes one frame from the middle of every shot, for the contact sheet.
 - `_tools/render.py`: builds a small draft or the full render from the shots.
-- `footage`: the link to your clips. It is protected, so the guard refuses a write there. Claude makes it with `ln -s "<folder>" footage`.
+- `footage`: the link to your clips. It is protected, so the guard refuses a write there. Your agent makes it with `ln -s "<folder>" footage` (on Windows: `cmd /c mklink /J footage "<folder>"`).
 - `renders/` and `_scratch/`: drafts, renders, surveys and trial files. Git ignores both.
 
 Every draft and render is a new file with the next number: `<name>-v1.mp4`, `<name>-v2.mp4`. A script never writes over a file.

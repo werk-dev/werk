@@ -309,10 +309,20 @@ class RealVideoKitTest(RealMediaCase):
         wrapper = os.path.join(self.dir, "logged bin")
         os.makedirs(wrapper)
         log = os.path.join(self.dir, "ffmpeg.log")
-        with open(os.path.join(wrapper, "ffmpeg"), "w", encoding="utf-8") as handle:
-            handle.write("#!/bin/sh\nfor arg in \"$@\"; do printf '%%s\\n' \"$arg\"; done >> %s\nexec %s \"$@\"\n"
-                         % (shlex.quote(log), shlex.quote(shutil.which("ffmpeg"))))
-        os.chmod(os.path.join(wrapper, "ffmpeg"), 0o755)
+        if os.name == "nt":
+            py = os.path.join(wrapper, "log_ffmpeg.py")
+            with open(py, "w", encoding="utf-8") as handle:
+                handle.write("import subprocess, sys\n"
+                             "with open(%r, 'a', encoding='utf-8') as f:\n"
+                             "    for a in sys.argv[1:]: f.write(a + '\\n')\n"
+                             "sys.exit(subprocess.call([%r] + sys.argv[1:]))\n" % (log, shutil.which("ffmpeg")))
+            with open(os.path.join(wrapper, "ffmpeg.cmd"), "w", encoding="utf-8", newline="\r\n") as handle:
+                handle.write('@echo off\n"%s" -I "%s" %%*\n' % (sys.executable, py))
+        else:
+            with open(os.path.join(wrapper, "ffmpeg"), "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\nfor arg in \"$@\"; do printf '%%s\\n' \"$arg\"; done >> %s\nexec %s \"$@\"\n"
+                             % (shlex.quote(log), shlex.quote(shutil.which("ffmpeg"))))
+            os.chmod(os.path.join(wrapper, "ffmpeg"), 0o755)
         result = subprocess.run([sys.executable, "-I", os.path.join(ws, "_tools", "clips.py"), "trip"], cwd=ws,
                                 capture_output=True, text=True,
                                 env=dict(os.environ, PATH=wrapper + os.pathsep + os.environ.get("PATH", "")))

@@ -19,6 +19,12 @@ import contextlib
 import hashlib
 import json
 import os
+
+def _same_root(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
 import re
 import shutil
 import signal
@@ -397,7 +403,7 @@ def inside(ws, relative, tool):
         raise Refusal("%s is inside %s/" % (relative, name),
                       "it resolves to %s, in a protected folder, and %s never writes there" % (where, tool),
                       "remove the link and run this again")
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("%s is outside the workspace" % relative,
                       "it resolves to %s, and %s writes only inside the workspace" % (where, tool),
                       "remove the link and run this again")
@@ -539,14 +545,16 @@ def read_tags(exiftool, paths, tags, shown, next_step):
             entries = json.loads(out.decode("utf-8", "replace")) if out.strip() else []
             read = {entry["SourceFile"]: entry for entry in entries
                     if isinstance(entry, dict) and "SourceFile" in entry}
+            by_norm = {os.path.normcase(os.path.normpath(k)): v for k, v in read.items()}
         except (ValueError, TypeError):
-            read = {}
+            read, by_norm = {}, {}
         for path in batch:
-            if path not in read:
+            entry = read.get(path) or by_norm.get(os.path.normcase(os.path.normpath(path)))
+            if entry is None:
                 last = last_line(err)
                 raise Refusal("%s cannot be read by exiftool" % shown(path),
                               "exiftool exited %d%s" % (code, ": " + last if last else ""), next_step)
-        found.update(read)
+            found[path] = entry
     return found
 
 
@@ -612,7 +620,7 @@ def originals_root(ws, tool):
     originals = os.path.join(ws, "originals")
     if not os.path.lexists(originals):
         raise Refusal("originals/ is missing", "%s reads the photos through originals/" % tool,
-                      'link the photos with ln -s "<folder>" originals')
+                      ('link the photos with cmd /c mklink /J originals "<folder>"' if os.name == "nt" else 'link the photos with ln -s "<folder>" originals'))
     real = os.path.realpath(originals)
     if not os.path.isdir(originals):
         raise Refusal("originals/ points to %s, which is not there" % real,
@@ -658,7 +666,7 @@ def jobs(ws, run, picks, edits, manifest, root):
         row, name = rows[ident], files[ident]
         original = os.path.join(ws, "originals", name)
         shown = "originals/" + name
-        if not os.path.isfile(original) or os.path.commonpath([root, os.path.realpath(original)]) != root:
+        if not os.path.isfile(original) or not _same_root(root, os.path.realpath(original)):
             raise Refusal("%s is missing" % shown, "the manifest lists it as %s" % ident,
                           "connect the drive that holds the photos, or ingest again")
         extension = os.path.splitext(name)[1][1:].lower()

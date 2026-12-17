@@ -84,8 +84,8 @@ The three others are [Nothing is deleted](../rules/nothing-is-deleted.md), [Only
 ## Tools
 
 - `python3` (required): the Werk program runs on it. macOS `brew install python`, Linux `sudo apt install python3`, Windows `winget install Python.Python.3`.
-- `ffmpeg` (required): thumbnails and exports. macOS `brew install ffmpeg`, Linux `sudo apt install ffmpeg`.
-- `exiftool` (required): reads sizes, orientation and tags, and copies or removes tags on exports. macOS `brew install exiftool`, Linux `sudo apt install libimage-exiftool-perl`.
+- `ffmpeg` (required): thumbnails and exports. macOS `brew install ffmpeg`, Linux `sudo apt install ffmpeg`, Windows `winget install Gyan.FFmpeg`.
+- `exiftool` (required): reads sizes, orientation and tags, and copies or removes tags on exports. macOS `brew install exiftool`, Linux `sudo apt install libimage-exiftool-perl`, Windows `winget install OliverBetz.ExifTool`.
 
 `ws` itself never starts ffmpeg or exiftool. Only the kit's scripts do, by argument list and never through a shell. A missing program is a failure with a line that says what to install, never a pass.
 
@@ -97,7 +97,7 @@ The three others are [Nothing is deleted](../rules/nothing-is-deleted.md), [Only
 - `_tools/export.py`: exports the picks to the row of the brief, as one new version.
 - `_tools/ingest.py`: writes a manifest of the originals with id, file, bytes and sha256. It copies nothing.
 - `_tools/thumbs.py`: makes a thumbnail of every photo and the list for the contact sheet.
-- `originals`: the link to your photos. It is protected, so the guard refuses a write there. Claude makes it with `ln -s "<folder>" originals`.
+- `originals`: the link to your photos. It is protected, so the guard refuses a write there. Your agent makes it with `ln -s "<folder>" originals` (on Windows: `cmd /c mklink /J originals "<folder>"`).
 - `renders/`, `exports/`, `edited/` and `_scratch/`: thumbnails, exports, your edited files and trial files. Git ignores all four.
 
 Every export is a new file with the next number: `<id>-v1.jpg`, `<id>-v2.jpg`. A script never writes over a file. Werk keeps no copy of the files you put in `edited/<run>/`, so keep one somewhere else.

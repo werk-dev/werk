@@ -12,7 +12,7 @@ import time
 from unittest import mock
 import unittest
 
-from helpers import LAYOUTS, PLUGIN, TmpCase, fake_media, fake_media_tools, load_tool, make_tmp, run_ws
+from helpers import LAYOUTS, PLUGIN, TmpCase, fake_media, fake_media_tools, load_tool, make_dir_link, make_tmp, run_ws
 from test_video_tools import link_into, second_protected, logged, media_info, put, read_bytes, readers_block, run_tool, scratch_files, sha256
 
 KIT = os.path.join(PLUGIN, "kits", "photo")
@@ -102,7 +102,7 @@ def run_tool_timeout(ws, script, args, seconds):
 def no_tools_bin():
     """A folder holding the fake ffmpeg and ffprobe but no exiftool."""
     tools = fake_media_tools(os.path.join(make_tmp(), "fake bin"))
-    os.remove(os.path.join(tools, "exiftool"))
+    os.remove(os.path.join(tools, "exiftool.cmd" if os.name == "nt" else "exiftool"))
     return tools
 
 
@@ -531,7 +531,7 @@ class AllPhotoScriptsTest(TmpCase):
                 if os.path.isdir(where):
                     os.rename(where, os.path.join(make_tmp(), "moved"))
                 os.makedirs(os.path.dirname(where), exist_ok=True)
-                os.symlink(target, where)
+                make_dir_link(target, where)
                 result = run_tool(ws, script, [RUN])
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("is inside originals/. Why: ", result.stderr)
@@ -557,6 +557,8 @@ class AllPhotoScriptsTest(TmpCase):
                     self.assertEqual(sorted(os.listdir(target)), before)
 
     def test_export_refuses_an_edited_file_linked_out_of_its_folder(self):
+        if os.name == "nt":
+            self.skipTest("file symlinks require developer mode or admin on Windows")
         for target in ("outside", "other run"):
             with self.subTest(target=target):
                 ws = photo_workspace()
@@ -597,6 +599,8 @@ class AllPhotoScriptsTest(TmpCase):
         self.assertEqual(len(set(found.values())), 1, sorted(found))
 
     def test_sigterm_before_the_publish_leaves_nothing(self):
+        if os.name == "nt":
+            self.skipTest("POSIX SIGTERM handling")
         for script in ("thumbs.py", "export.py"):
             with self.subTest(script=script):
                 ws = photo_workspace()
@@ -625,6 +629,8 @@ class AllPhotoScriptsTest(TmpCase):
         ingested(self, ws)
         records = os.path.join(ws, EXPORT)
         os.makedirs(records)
+        if os.name == "nt":
+            self.skipTest("POSIX directory chmod permissions")
         os.chmod(records, 0o555)
         try:
             result = run_tool(ws, "export.py", [RUN])
@@ -647,10 +653,10 @@ class ReviewFixTest(TmpCase):
                 put(os.path.join(ws, CULL, "list.tsv"), "p0001\t\tone\n")
                 out = CULL + "/sheet.html"
                 if where == "out":
-                    os.symlink(target, os.path.join(ws, "linked"))
+                    make_dir_link(target, os.path.join(ws, "linked"))
                     out = "linked/sheet.html"
                 else:
-                    os.symlink(target, os.path.join(ws, "_scratch"))
+                    make_dir_link(target, os.path.join(ws, "_scratch"))
                 result = run_tool(ws, "contact.py", [CULL + "/list.tsv", out])
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("is inside originals/. Why: ", result.stderr)
@@ -670,7 +676,7 @@ class ReviewFixTest(TmpCase):
         target = os.path.join(ws, "originals", "kept")
         os.makedirs(os.path.join(target, "inner"))
         put(os.path.join(ws, CULL, "list.tsv"), "p0001\t\tone\n")
-        os.symlink(os.path.join(target, "inner"), os.path.join(ws, "linked"))
+        make_dir_link(os.path.join(target, "inner"), os.path.join(ws, "linked"))
         result = run_tool(ws, "contact.py", [CULL + "/list.tsv", "linked/../sheet.html"])
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("is inside originals/. Why: ", result.stderr)

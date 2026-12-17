@@ -221,6 +221,15 @@ class _Words(object):
                 self.i += 1
 
 
+def _program_name(word):
+    # type: (str) -> str
+    """Program basename across POSIX and Windows paths, case-insensitive, without .exe."""
+    name = re.split(r"[/\\]", str(word))[-1].lower()
+    if name.endswith(".exe"):
+        name = name[:-4]
+    return name
+
+
 def rule_refusal(rule, words):
     # type: (dict, list) -> Optional[str]
     """The refusal reason when the command words match the kit guard rule, or None.
@@ -233,7 +242,7 @@ def rule_refusal(rule, words):
     quoted; a word holding white space is not an option. After a bare --, only "prefixes"
     apply. An unresolved word never matches.
     """
-    if not words or words[0].unresolved or os.path.basename(words[0]) != rule["program"]:
+    if not words or words[0].unresolved or _program_name(words[0]) != rule["program"].lower():
         return None
     rest = _Words(rule, words[1:])
     for word in rest:

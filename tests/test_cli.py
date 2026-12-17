@@ -87,10 +87,16 @@ class CliTest(TmpCase):
             handle.write("open(%r, 'w').close()\nfrom json import *\n" % marker)
         env = dict(os.environ, PYTHONPATH=shadow,
                    PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", ""))
-        result = subprocess.run([os.path.join(PLUGIN, "bin", "ws"), "version"], cwd=shadow, env=env,
+        launcher = os.path.join(PLUGIN, "bin", "ws.cmd" if os.name == "nt" else "ws")
+        result = subprocess.run([launcher, "version"], cwd=shadow, env=env,
                                 capture_output=True, text=True)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "1.0.0\n", ""))
         self.assertFalse(os.path.exists(marker))
+        if os.name == "nt":
+            direct = subprocess.run([sys.executable, os.path.join(PLUGIN, "bin", "ws"), "version"],
+                                    cwd=shadow, env=env, capture_output=True, text=True)
+            self.assertEqual((direct.returncode, direct.stdout, direct.stderr), (0, "1.0.0\n", ""))
+            self.assertFalse(os.path.exists(marker))
 
     def test_end_to_end_under_an_accent_and_a_space(self):
         import subprocess

@@ -13,6 +13,12 @@ import contextlib
 import hashlib
 import json
 import os
+
+def _same_root(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
 import re
 import shutil
 import signal
@@ -270,7 +276,7 @@ def inside(ws, relative, tool):
         raise Refusal("%s is inside %s/" % (relative, name),
                       "it resolves to %s, in a protected folder, and %s never writes there" % (where, tool),
                       "remove the link and run this again")
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("%s is outside the workspace" % relative,
                       "it resolves to %s, and %s writes only inside the workspace" % (where, tool),
                       "remove the link and run this again")
@@ -285,7 +291,7 @@ def scratch_folder(ws, tool):
         raise Refusal("_scratch/ is inside %s/" % name,
                       "it resolves to %s, in a protected folder, and %s never writes there" % (where, tool),
                       "remove the link _scratch and run this again")
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("_scratch/ is outside the workspace",
                       "it resolves to %s, and %s keeps its short-lived files in the workspace" % (where, tool),
                       "remove the link _scratch and run this again")
@@ -439,7 +445,7 @@ def number_text(value):
 def found_in_footage(root, path):
     """True when path is a file whose real path lies under root, the real path of footage/."""
     real = os.path.realpath(path)
-    return os.path.isfile(real) and real != root and os.path.commonpath([root, real]) == root
+    return os.path.isfile(real) and real != root and _same_root(root, real)
 
 
 def run_inputs(ws, run, tool):

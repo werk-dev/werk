@@ -890,12 +890,13 @@ class MediaKitTests:
     def test_doctor_and_links_pass_on_fresh_build(self):
         programs = doctor_bin()
         fakes = fake_media_tools(os.path.join(make_tmp(), "fake bin"))
-        system = "macos" if sys.platform == "darwin" else "linux"
+        system = "macos" if sys.platform == "darwin" else ("windows" if sys.platform.startswith("win") else "linux")
+        ext = ".cmd" if os.name == "nt" else ""
         missing = {}
         for tool in self.kit()["tools"]:
             if tool["name"] in self.MISSING:
                 folder = fake_media_tools(os.path.join(make_tmp(), "fake bin without " + tool["name"]))
-                os.remove(os.path.join(folder, tool["name"]))
+                os.remove(os.path.join(folder, tool["name"] + ext))
                 missing[tool["name"]] = (folder, "[weakens it] %s is missing: %s. Fix: %s" % (
                     tool["name"], tool["reason"], tool["install"][system]))
         self.assertEqual(sorted(missing), sorted(self.MISSING))
@@ -905,7 +906,7 @@ class MediaKitTests:
                 ws = self.built(layout)
                 outside = os.path.join(os.path.realpath(make_tmp()), "the media")
                 os.makedirs(outside)
-                os.symlink(outside, os.path.join(ws, link))
+                make_dir_link(outside, os.path.join(ws, link))
                 doctor = run_ws(["doctor"], cwd=ws, env={"PATH": fakes + os.pathsep + programs})
                 self.ok(doctor)
                 self.assertEqual(doctor.stdout.splitlines()[0], "Healthy.")

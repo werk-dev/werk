@@ -59,7 +59,8 @@
       "reason": "cuts, drafts, renders and the checks read every clip with it",
       "install": {
         "macos": "brew install ffmpeg",
-        "linux": "sudo apt install ffmpeg"
+        "linux": "sudo apt install ffmpeg",
+        "windows": "winget install Gyan.FFmpeg"
       }
     }
   ]

@@ -172,7 +172,8 @@ class VideoKitDataTest(unittest.TestCase):
         self.assertEqual(tools[0], paths.load_kit("blank")["tools"][0])
         self.assertEqual(tools[1]["probe"], "command -v ffmpeg && command -v ffprobe")
         self.assertEqual(tools[1]["reason"], "cuts, drafts, renders and the checks read every clip with it")
-        self.assertEqual(tools[1]["install"], {"macos": "brew install ffmpeg", "linux": "sudo apt install ffmpeg"})
+        self.assertEqual(tools[1]["install"], {"macos": "brew install ffmpeg", "linux": "sudo apt install ffmpeg",
+                                               "windows": "winget install Gyan.FFmpeg"})
         for tool in tools:
             with self.subTest(tool=tool["name"]):
                 self.assertTrue(tool["probe"])

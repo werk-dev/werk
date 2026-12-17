@@ -13,6 +13,12 @@ import contextlib
 import html
 import json
 import os
+
+def _same_root(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
 import re
 import shutil
 import signal
@@ -136,7 +142,7 @@ def scratch_folder(ws, tool):
     scratch = os.path.join(ws, "_scratch")
     refuse_protected(ws, scratch, "_scratch/", tool)
     real, where = os.path.realpath(ws), os.path.realpath(scratch)
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("_scratch/ is outside the workspace",
                       "it resolves to %s, and %s keeps its short-lived files in the workspace" % (where, tool),
                       "remove the link _scratch and run this again")
@@ -251,7 +257,7 @@ def refuse_outside(ws, listing, items):
             continue
         where = os.path.realpath(os.path.join(real, picture))
         if (os.path.isabs(picture) or os.path.normpath(picture).split(os.sep)[0] == os.pardir
-                or os.path.commonpath([real, where]) != real):
+                or not _same_root(real, where)):
             raise Refusal("Line %d of %s names the picture %s, outside the workspace folder"
                           % (number, listing, picture),
                           "a picture is a path from the workspace folder, inside it",
@@ -316,7 +322,7 @@ def out_place(ws, out, where):
     a passed stage's run folder."""
     refuse_protected(ws, os.path.dirname(where), "OUT", "contact.py")
     real = os.path.realpath(ws)
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("OUT is outside the workspace", "%s is not in %s" % (out, ws),
                       "write the sheet into the run folder")
     if not os.path.isdir(os.path.dirname(where)):

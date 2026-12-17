@@ -329,7 +329,7 @@ def originals_folder(ws):
     """The real path of originals/; fails when it is missing, points to nothing or holds the workspace."""
     originals = os.path.join(ws, "originals")
     if not os.path.lexists(originals):
-        raise Fail('originals/ is missing: link the photos with ln -s "<folder>" originals')
+        raise Fail('originals/ is missing: link the photos with ' + ('cmd /c mklink /J originals "<folder>"' if os.name == "nt" else 'ln -s "<folder>" originals'))
     real = os.path.realpath(originals)
     if not os.path.exists(originals):
         raise Fail("originals/ points to %s, which is not there" % real)
@@ -401,19 +401,23 @@ def exif_tags(exiftool, paths, tags, shown):
             entries = []
         entries = [entry for entry in (entries if isinstance(entries, list) else [])
                    if isinstance(entry, dict) and "SourceFile" in entry]
+        norm_batch = {os.path.normcase(os.path.normpath(p)): p for p in batch}
         if result.returncode != 0:
             for entry in entries:
                 if "Error" in entry:
-                    raise Fail("%s is not a picture exiftool can read" % (shown(entry["SourceFile"])
-                                                                          or entry["SourceFile"]))
+                    src = entry["SourceFile"]
+                    label = shown(src) or shown(norm_batch.get(os.path.normcase(os.path.normpath(src)), "")) or src
+                    raise Fail("%s is not a picture exiftool can read" % label)
             err = [line.strip() for line in result.stderr.decode("utf-8", "replace").splitlines() if line.strip()]
             raise Fail("exiftool failed. Why: it exited %d%s. Next: install exiftool with /werk:tools"
                        % (result.returncode, ": " + err[-1] if err else ""))
         read = {entry["SourceFile"]: entry for entry in entries if "Error" not in entry}
+        by_norm = {os.path.normcase(os.path.normpath(k)): v for k, v in read.items()}
         for path in batch:
-            if path not in read:
+            entry = read.get(path) or by_norm.get(os.path.normcase(os.path.normpath(path)))
+            if entry is None:
                 raise Fail("%s is not a picture exiftool can read" % shown(path))
-        found.update(read)
+            found[path] = entry
     return found
 
 

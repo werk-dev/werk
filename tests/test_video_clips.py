@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from helpers import LAYOUTS, TmpCase, fake_media, fake_media_tools, make_tmp
+from helpers import LAYOUTS, TmpCase, fake_media, fake_media_tools, make_dir_link, make_tmp
 from test_video_tools import RUN, footage_destination, link_into, second_protected, logged, media_info, put, read_bytes, run_tool, scratch_files, video_workspace
 
 SURVEY = os.path.join("renders", RUN, "clips-v1")
@@ -42,7 +42,7 @@ def text_of(ws, *parts):
 def tools_without(program):
     """A fresh folder of fakes with program removed."""
     tools = fake_media_tools(os.path.join(make_tmp(), "fake bin"))
-    os.remove(os.path.join(tools, program))
+    os.remove(os.path.join(tools, program + (".cmd" if os.name == "nt" else "")))
     return tools
 
 
@@ -136,7 +136,7 @@ class SurveyTest(TmpCase):
         ws = survey_workspace()
         outside = os.path.realpath(make_tmp())
         put(os.path.join(outside, "x.mp4"), fake_media("mp4", width=640, height=360, fps="25/1", frames=50))
-        os.symlink(outside, os.path.join(ws, "footage", "elsewhere"))
+        make_dir_link(outside, os.path.join(ws, "footage", "elsewhere"))
         for folder in (outside, "..", "day/../..", "elsewhere"):
             with self.subTest(folder=folder):
                 result = survey(ws, folder)
@@ -200,6 +200,8 @@ class SurveyTest(TmpCase):
         self.assertIn("c001\tclip\tblink.mp4\t0.08\t25/1\t1920x1080\tsilent\n", text_of(ws, SURVEY, "clips.tsv"))
 
     def test_sigterm_leaves_no_folder(self):
+        if os.name == "nt":
+            self.skipTest("POSIX SIGTERM handling")
         for layout in LAYOUTS:
             with self.subTest(layout=layout):
                 self.sigterm(survey_workspace(layout))
@@ -231,7 +233,7 @@ class SurveyTest(TmpCase):
                                                                       frames=250))
                 put(os.path.join(outside, "tone.wav"), fake_media("wav", seconds=3, audio={"loudness": -20,
                                                                                             "peak": -3}))
-                os.symlink(outside, os.path.join(ws, "footage"))
+                make_dir_link(outside, os.path.join(ws, "footage"))
                 result = survey(ws)
                 self.assertEqual((result.returncode, result.stderr), (0, ""))
                 self.assertEqual(result.stdout, "renders/%s/clips-v1/: 1 clip, 1 sound\n" % RUN)
@@ -281,7 +283,7 @@ class SurveyTest(TmpCase):
                         if found is None:
                             self.skipTest("this file system keeps case apart")
                         target, link_to = found
-                        os.symlink(link_to, os.path.join(ws, name))
+                        make_dir_link(link_to, os.path.join(ws, name))
                         result = survey(ws)
                         self.assertEqual(result.returncode, 1, result.stdout)
                         self.assertEqual(first_sentence(result.stderr), "%s is inside footage/" % shown)
@@ -330,7 +332,7 @@ class SurveyTest(TmpCase):
             with self.subTest(layout=layout):
                 ws = survey_workspace(layout)
                 outside = os.path.realpath(make_tmp())
-                os.symlink(outside, os.path.join(ws, "renders"))
+                make_dir_link(outside, os.path.join(ws, "renders"))
                 result = survey(ws)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertEqual(first_sentence(result.stderr), "renders/%s is outside the workspace" % RUN)

@@ -12,6 +12,12 @@ markers are render.py's, copied unchanged; a test keeps them equal.
 import hashlib
 import html.parser
 import os
+
+def _same_root(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
 import re
 import sys
 import urllib.parse
@@ -338,7 +344,7 @@ def judge_figures(ws, folder, run, shots, sheet):
 def found_in_footage(root, path):
     """True when path is a file whose real path lies under root, the real path of footage/."""
     real = os.path.realpath(path)
-    return os.path.isfile(real) and real != root and os.path.commonpath([root, real]) == root
+    return os.path.isfile(real) and real != root and _same_root(root, real)
 
 
 def checked_shots(ws, run, brief, row):

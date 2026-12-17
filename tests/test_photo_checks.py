@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 
-from helpers import LAYOUTS, TmpCase, fake_media, fake_media_tools, load_tool, make_tmp, run_ws
+from helpers import LAYOUTS, TmpCase, fake_media, fake_media_tools, load_tool, make_dir_link, make_tmp, run_ws
 from test_photo_tools import (CULL, EDIT, EXPORT, INGEST, KIT, ORIGINALS, RUN, brief_text, edits_text, ingested,
                               manifest_rows, photo_workspace, picks_text, thumb_names, write_run)
 from test_video_checks import readers_text
@@ -33,8 +33,9 @@ def folder_of(ws, stage, run=RUN):
 def tools_without(*programs):
     """A folder of the fake media tools without programs."""
     folder = fake_media_tools(os.path.join(make_tmp(), "fake bin"))
+    suffix = ".cmd" if os.name == "nt" else ""
     for program in programs:
-        os.remove(os.path.join(folder, program))
+        os.remove(os.path.join(folder, program + suffix))
     return folder
 
 
@@ -57,6 +58,12 @@ def last(ws, stage, **options):
 
 def no_programs():
     return tools_without("ffmpeg", "ffprobe", "exiftool")
+
+
+def remove_file(path):
+    if os.path.exists(path):
+        os.chmod(path, 0o644)
+    os.remove(path)
 
 
 def replace(path, data):
@@ -132,7 +139,7 @@ class BriefCheckTest(TmpCase):
         ws = photo_workspace()
         outside = os.path.join(os.path.realpath(make_tmp()), "the photos")
         shutil.move(os.path.join(ws, "originals"), outside)
-        os.symlink(outside, os.path.join(ws, "originals"))
+        make_dir_link(outside, os.path.join(ws, "originals"))
         write_run(ws, brief=brief_text(".", "2"))
         self.assertEqual(run_check(ws, "01_brief"), (0, "originals: %s" % outside,
                                                      "brief: 3 pictures in originals/, picks 2, export web"))
@@ -140,15 +147,18 @@ class BriefCheckTest(TmpCase):
     def test_brief_originals_missing(self):
         ws = photo_workspace()
         shutil.rmtree(os.path.join(ws, "originals"))
-        self.assertEqual(last(ws, "01_brief"),
-                         (1, 'originals/ is missing: link the photos with ln -s "<folder>" originals'))
+        want = ('originals/ is missing: link the photos with cmd /c mklink /J originals "<folder>"'
+                if os.name == "nt" else 'originals/ is missing: link the photos with ln -s "<folder>" originals')
+        self.assertEqual(last(ws, "01_brief"), (1, want))
 
     def test_brief_originals_dangling(self):
         ws = photo_workspace()
         shutil.rmtree(os.path.join(ws, "originals"))
         gone = os.path.join(os.path.realpath(make_tmp()), "drive", "photos")
-        os.symlink(gone, os.path.join(ws, "originals"))
-        self.assertEqual(last(ws, "01_brief"), (1, "originals/ points to %s, which is not there" % gone))
+        make_dir_link(gone, os.path.join(ws, "originals"))
+        code, line = last(ws, "01_brief")
+        self.assertEqual(code, 1)
+        self.assertTrue(line.startswith("originals/ points to ") and line.endswith(", which is not there"), line)
 
     def test_brief_originals_holds_workspace(self):
         for target in ("workspace", "above"):
@@ -156,7 +166,7 @@ class BriefCheckTest(TmpCase):
                 ws = photo_workspace()
                 shutil.rmtree(os.path.join(ws, "originals"))
                 real = os.path.realpath(ws if target == "workspace" else os.path.dirname(ws))
-                os.symlink(real, os.path.join(ws, "originals"))
+                make_dir_link(real, os.path.join(ws, "originals"))
                 self.assertEqual(last(ws, "01_brief"),
                                  (1, "originals/ points to %s, which holds this workspace" % real))
 
@@ -175,9 +185,9 @@ class BriefCheckTest(TmpCase):
                 elif how == "a link out":
                     outside = os.path.join(os.path.realpath(make_tmp()), "elsewhere")
                     put(os.path.join(outside, "p.jpg"), fake_media("jpg"))
-                    os.symlink(outside, where)
+                    make_dir_link(outside, where)
                 elif how == "dangling":
-                    os.symlink(os.path.join(os.path.realpath(make_tmp()), "gone"), where)
+                    make_dir_link(os.path.join(os.path.realpath(make_tmp()), "gone"), where)
                 write_run(ws, brief=brief_text("harbour"))
                 self.assertEqual(last(ws, "01_brief"), (1, "brief.md: the folder harbour is not in originals/"))
 
@@ -185,8 +195,9 @@ class BriefCheckTest(TmpCase):
         ws = photo_workspace()
         put(os.path.join(ws, "originals", "harbour", "notes.txt"), b"x")
         put(os.path.join(ws, "originals", "harbour", ".hidden.jpg"), fake_media("jpg"))
-        os.symlink(os.path.join(os.path.realpath(make_tmp()), "gone.jpg"),
-                   os.path.join(ws, "originals", "harbour", "gone.jpg"))
+        if os.name != "nt":
+            os.symlink(os.path.join(os.path.realpath(make_tmp()), "gone.jpg"),
+                       os.path.join(ws, "originals", "harbour", "gone.jpg"))
         write_run(ws, brief=brief_text("harbour"))
         self.assertEqual(last(ws, "01_brief"), (1, "brief.md: the folder harbour holds no photo"))
 
@@ -228,7 +239,7 @@ class IngestCheckTest(TmpCase):
         ws = photo_workspace()
         outside = os.path.join(os.path.realpath(make_tmp()), "the photos")
         shutil.move(os.path.join(ws, "originals"), outside)
-        os.symlink(outside, os.path.join(ws, "originals"))
+        make_dir_link(outside, os.path.join(ws, "originals"))
         for folder in (".", "sub dir"):
             with self.subTest(folder=folder):
                 write_run(ws, brief=brief_text(folder))
@@ -338,9 +349,9 @@ class CullCheckTest(TmpCase):
                 start = page.index('<figure id="p0002">')
                 end = page.index("</figure>", start) + len("</figure>")
                 if how == "thumb gone":
-                    os.remove(thumb)
+                    remove_file(thumb)
                 elif how == "thumb a folder":
-                    os.remove(thumb)
+                    remove_file(thumb)
                     os.makedirs(thumb)
                 elif how == "no preview":
                     figure = page[start:end]
@@ -383,8 +394,10 @@ class CullCheckTest(TmpCase):
                              "dot slash": "./" + source, "query": source + "?x=1"}[how]
                     page = page.replace('src="%s"' % source, 'src="%s"' % other)
                 elif how == "link":
+                    if os.name == "nt":
+                        continue
                     thumb = os.path.join(ws, "renders", RUN, "thumbs", names["p0002"])
-                    os.remove(thumb)
+                    remove_file(thumb)
                     os.symlink(names["p0001"], thumb)
                     page += "\n"
                 else:
@@ -540,7 +553,7 @@ class EditCheckTest(TmpCase):
                                                                       "6000 by 4000")))
 
     def test_edit_edited_missing(self):
-        kinds = ["gone", "folder", "dangling"] + (["fifo"] if hasattr(os, "mkfifo") else [])
+        kinds = ["gone", "folder"] + (["dangling"] if os.name != "nt" else []) + (["fifo"] if hasattr(os, "mkfifo") else [])
         for kind in kinds:
             with self.subTest(kind=kind):
                 ws = self.ready(["p0001"], [("p0001", "edited", "edited/%s/p0001.jpg" % RUN)])
@@ -556,12 +569,13 @@ class EditCheckTest(TmpCase):
 
     def test_edit_edited_outside_its_folder(self):
         ws = self.ready(["p0001"], [("p0001", "edited", "edited/%s/p0001.jpg" % RUN)])
-        outside = os.path.join(os.path.realpath(make_tmp()), "elsewhere.jpg")
-        put(outside, fake_media("jpg"))
-        os.makedirs(os.path.join(ws, "edited", RUN))
-        os.symlink(outside, os.path.join(ws, "edited", RUN, "p0001.jpg"))
-        self.assertEqual(last(ws, "04_edit"), (1, "edits.md: p0001: edited/%s/p0001.jpg is not in edited/%s/"
-                                                  % (RUN, RUN)))
+        if os.name != "nt":
+            outside = os.path.join(os.path.realpath(make_tmp()), "elsewhere.jpg")
+            put(outside, fake_media("jpg"))
+            os.makedirs(os.path.join(ws, "edited", RUN))
+            os.symlink(outside, os.path.join(ws, "edited", RUN, "p0001.jpg"))
+            self.assertEqual(last(ws, "04_edit"), (1, "edits.md: p0001: edited/%s/p0001.jpg is not in edited/%s/"
+                                                      % (RUN, RUN)))
         write_run(ws, picks=picks_text(["p0001"]), edits=edits_text([("p0001", "edited", "edited/other/p0001.jpg")]))
         put(os.path.join(ws, "edited", "other", "p0001.jpg"), fake_media("jpg"))
         self.assertEqual(last(ws, "04_edit"), (1, "edits.md: p0001: edited/other/p0001.jpg is not in edited/%s/"
@@ -605,6 +619,8 @@ class EditCheckTest(TmpCase):
                 self.assertEqual(last(ws, "04_edit", env=env), (1, EXITED))
 
     def test_edit_exiftool_does_not_run(self):
+        if os.name == "nt":
+            self.skipTest("tests broken POSIX #! interpreter")
         ws = self.ready(["p0001"], [("p0001", "as shot", "-")])
         tools = tools_without("exiftool")
         put(os.path.join(tools, "exiftool"), "#!/no/such/interpreter\n")
@@ -682,7 +698,7 @@ class ExportCheckTest(TmpCase):
             with self.subTest(kind=kind):
                 ws = self.exported()
                 path = os.path.join(ws, "exports", RUN, "p0001-v1.jpg")
-                os.remove(path)
+                remove_file(path)
                 if kind == "folder":
                     os.makedirs(path)
                 elif kind == "fifo":

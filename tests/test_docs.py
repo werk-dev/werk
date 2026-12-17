@@ -1147,9 +1147,10 @@ class DocsTest(unittest.TestCase):
             text, _, fix = found[1].partition(". Fix: ")
             return found[0], text, script_repair_text(fix, copy, plugin_copy)
 
-        os.symlink(plugin_copy, copy)
-        self.assertEqual(finding(doctor.WEAKENS), (doctor.WEAKENS, "_tools/links.py is a link", SCRIPT_REPAIR))
-        os.remove(copy)
+        if os.name != "nt":
+            os.symlink(plugin_copy, copy)
+            self.assertEqual(finding(doctor.WEAKENS), (doctor.WEAKENS, "_tools/links.py is a link", SCRIPT_REPAIR))
+            os.remove(copy)
         os.mkdir(copy)
         self.assertEqual(finding(doctor.WEAKENS), (doctor.WEAKENS, "_tools/links.py is not a file", SCRIPT_REPAIR))
         os.rmdir(copy)

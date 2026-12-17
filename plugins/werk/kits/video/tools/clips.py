@@ -14,6 +14,12 @@ library only, so the copy in _tools/ works on its own.
 import contextlib
 import json
 import os
+
+def _same_root(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
 import re
 import shutil
 import signal
@@ -114,7 +120,7 @@ def inside(ws, relative, tool):
         raise Refusal("%s is inside %s/" % (relative, name),
                       "it resolves to %s, in a protected folder, and %s never writes there" % (where, tool),
                       "remove the link and run this again")
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("%s is outside the workspace" % relative,
                       "it resolves to %s, and %s writes only inside the workspace" % (where, tool),
                       "remove the link and run this again")
@@ -129,7 +135,7 @@ def scratch_folder(ws, tool):
         raise Refusal("_scratch/ is inside %s/" % name,
                       "it resolves to %s, in a protected folder, and %s never writes there" % (where, tool),
                       "remove the link _scratch and run this again")
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("_scratch/ is outside the workspace",
                       "it resolves to %s, and %s keeps its short-lived files in the workspace" % (where, tool),
                       "remove the link _scratch and run this again")
@@ -235,7 +241,7 @@ def footage_root(ws):
     footage = os.path.join(ws, "footage")
     if not os.path.lexists(footage):
         raise Refusal("footage/ is missing", "clips.py reads the clips through footage/",
-                      'link the clips with ln -s "<folder>" footage')
+                      ('link the clips with cmd /c mklink /J footage "<folder>"' if os.name == "nt" else 'link the clips with ln -s "<folder>" footage'))
     real = os.path.realpath(footage)
     if not os.path.isdir(footage):
         raise Refusal("footage/ points to %s, which is not there" % real,
@@ -247,7 +253,7 @@ def survey_folder(root, folder):
     """(real path, the name shown: footage/ or footage/<folder>) of FOLDER, refused unless it resolves to a
     folder inside root."""
     real = os.path.realpath(os.path.join(root, folder))
-    if os.path.commonpath([root, real]) != root or not os.path.isdir(real):
+    if not _same_root(root, real) or not os.path.isdir(real):
         raise Refusal("%s is not in footage/" % folder, "clips.py surveys only a folder under footage/",
                       "name a folder under footage/, or none for all of it")
     relative = os.path.relpath(real, root)
@@ -264,7 +270,7 @@ def files_under(top, root, ws_real):
         for name in files:
             path = os.path.join(folder, name)
             real = os.path.realpath(path)
-            if not name.startswith(".") and os.path.isfile(path) and os.path.commonpath([root, real]) == root:
+            if not name.startswith(".") and os.path.isfile(path) and _same_root(root, real):
                 found.append(os.path.relpath(path, root).replace(os.sep, "/"))
     return sorted(found)
 

@@ -285,5 +285,68 @@ class CommandWordsTest(unittest.TestCase):
             shell.command_words(cmd)
 
 
+class WindowsShellTest(unittest.TestCase):
+    """PowerShell and cmd.exe write targets, recursive removals, and command_words."""
+
+    def targets(self, cmd):
+        return [os.path.normpath(os.path.join(base, path)).replace("\\", "/")
+                for path, base in shell.bash_targets(cmd, "/w")]
+
+    def removals(self, cmd):
+        return [os.path.normpath(os.path.join(base, path)).replace("\\", "/")
+                for path, base in shell.recursive_removals(cmd, "/w")]
+
+    def test_powershell_writers(self):
+        self.assertEqual(self.targets(r'Set-Content -Path footage\a.txt -Value "hi"'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'Set-Content footage\a.txt "hi"'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'Set-Content -Value "hi" -LiteralPath footage\a.txt'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'Set-Content -Path:footage\a.txt "hi"'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'sc footage\a.txt "hi"'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'Add-Content _archive\old.md "x"'), ["/w/_archive/old.md"])
+        self.assertEqual(self.targets(r'Clear-Content stages\01_brief\output\done\brief.md'),
+                         ["/w/stages/01_brief/output/done/brief.md"])
+        self.assertEqual(self.targets(r'"pass" | Out-File stages\01_brief\output\teaser\check.md'),
+                         ["/w/stages/01_brief/output/teaser/check.md"])
+        self.assertEqual(self.targets(r'"pass" | Out-File -Encoding utf8 -FilePath footage\a.txt'),
+                         ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'Remove-Item -Force footage\a.txt'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'Copy-Item a.txt footage\b.txt'), ["/w/footage/b.txt"])
+        self.assertEqual(self.targets(r'Copy-Item -Path a.txt -Destination footage\b.txt'), ["/w/footage/b.txt"])
+        self.assertEqual(self.targets(r'Copy-Item footage\a.txt _scratch\b.txt'), ["/w/_scratch/b.txt"])
+        self.assertEqual(self.targets('Move-Item a.txt -Destination footage\\'), ["/w/footage"])
+        self.assertEqual(self.targets('Move-Item footage\\a.txt _scratch\\'), ["/w/_scratch"])
+        self.assertEqual(self.targets(r'New-Item -Path footage -Name a.txt -ItemType File'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'Set-Location footage; Set-Content a.txt "hi"'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'Push-Location footage; "x" | Out-File a.txt'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'Get-Content footage\a.txt'), [])
+
+    def test_cmd_exe_writers(self):
+        self.assertEqual(self.targets(r'del /f /q footage\a.txt'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'erase _archive\old.md'), ["/w/_archive/old.md"])
+        self.assertEqual(self.targets(r'rd /s /q footage'), ["/w/footage"])
+        self.assertEqual(self.targets(r'rmdir /s /q stages\01_brief'), ["/w/stages/01_brief"])
+        self.assertEqual(self.targets(r'copy /y a.txt footage\b.txt'), ["/w/footage/b.txt"])
+        self.assertEqual(self.targets(r'copy footage\a.txt _scratch\b.txt'), ["/w/_scratch/b.txt"])
+        self.assertEqual(self.targets('move /y a.txt footage\\'), ["/w/footage"])
+        self.assertEqual(self.targets(r'echo hi > footage\a.txt'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'echo hi >> _archive\old.md'), ["/w/_archive/old.md"])
+        self.assertEqual(self.targets(r'cd /d footage && echo hi > a.txt'), ["/w/footage/a.txt"])
+        self.assertEqual(self.targets(r'cd footage & del a.txt'), ["/w/footage/a.txt"])
+
+    def test_windows_recursive_removals(self):
+        self.assertEqual(self.removals(r'Remove-Item -Recurse -Force footage'), ["/w/footage"])
+        self.assertEqual(self.removals(r'ri -r stages\01_brief'), ["/w/stages/01_brief"])
+        self.assertEqual(self.removals(r'rd /s /q footage'), ["/w/footage"])
+        self.assertEqual(self.removals(r'rmdir /s /q stages\01_brief'), ["/w/stages/01_brief"])
+        self.assertEqual(self.removals(r'del /s /q footage'), ["/w/footage"])
+        self.assertEqual(self.removals(r'Remove-Item footage\a.txt'), [])
+        self.assertEqual(self.removals(r'del /f /q footage\a.txt'), [])
+
+    def test_windows_command_words_git_exe(self):
+        self.assertIn(["git.exe", "push", "--force"], shell.command_words("git.exe push --force"))
+        self.assertIn([r"C:\Program Files\Git\cmd\git.exe", "commit", "--no-verify", "-m", "x"],
+                      shell.command_words(r'& "C:\Program Files\Git\cmd\git.exe" commit --no-verify -m "x"'))
+
+
 if __name__ == "__main__":
     unittest.main()
