@@ -1,7 +1,10 @@
 """Slugs, stages, runs and verdicts."""
+import hashlib
+import json
 import os
 import re
 import subprocess
+import tempfile
 from typing import Optional
 
 from werk import paths
@@ -9,6 +12,7 @@ from werk import paths
 STAGE_RE = r"^[0-9][0-9][_-][a-z0-9][a-z0-9_-]*$"
 UNNAMED = ""
 CHECK_FILE = "check.md"
+VERDICTS_FILE = os.path.join("_meta", "verdicts.json")
 FAIL_PREFIX = "fail: "
 NOT_WORK = (CHECK_FILE, ".gitkeep")
 NOT_WORK_ANYWHERE = (".DS_Store",)
@@ -128,6 +132,126 @@ def verdict_why(ws, stage, run):
     if _classify(line) != "fail":
         return ""
     return line[len(FAIL_PREFIX):]
+
+
+def verdict_key(stage, run):
+    # type: (str, str) -> str
+    """Normalized POSIX relative path for one check.md entry in _meta/verdicts.json."""
+    if run == UNNAMED:
+        return "stages/%s/output/%s" % (stage, CHECK_FILE)
+    return "stages/%s/output/%s/%s" % (stage, run, CHECK_FILE)
+
+
+def verdict_digest_bytes(data):
+    # type: (bytes) -> str
+    """SHA-256 hex digest of verdict bytes with CRLF normalized to LF."""
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def verdict_digest(path):
+    # type: (str) -> Optional[str]
+    """SHA-256 hex digest of the verdict file at path, or None if unreadable."""
+    try:
+        with open(path, "rb") as handle:
+            return verdict_digest_bytes(handle.read())
+    except OSError:
+        return None
+
+
+def read_verdicts(ws):
+    # type: (str) -> tuple
+    """(dict or None, problem or None) from _meta/verdicts.json.
+
+    When _meta/verdicts.json does not exist, returns (None, None).
+    """
+    path = os.path.join(ws, VERDICTS_FILE)
+    if not os.path.lexists(path):
+        return None, None
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+    except (OSError, UnicodeDecodeError) as error:
+        return None, type(error).__name__
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        return None, "not valid JSON (line %d)" % error.lineno
+    except (ValueError, RecursionError) as error:
+        return None, type(error).__name__
+    if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+        return None, "must be a JSON object of strings"
+    return data, None
+
+
+def write_verdict_digest(ws, stage, run, digest):
+    # type: (str, str, str, str) -> None
+    """Record digest for (stage, run) in _meta/verdicts.json atomically."""
+    digests, problem = read_verdicts(ws)
+    if problem is not None:
+        raise OSError("_meta/verdicts.json is not usable (%s)" % problem)
+    updated = dict(digests or {})
+    updated[verdict_key(stage, run)] = digest
+    meta = os.path.join(ws, "_meta")
+    os.makedirs(meta, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".verdicts.", suffix=".tmp", dir=meta)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(updated, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+        os.replace(tmp, os.path.join(ws, VERDICTS_FILE))
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _requires_digest(config):
+    # type: (Optional[dict]) -> bool
+    """True when the workspace was created with Werk 1.1 or newer."""
+    if not config:
+        return False
+    raw = str(config.get("created_with", "")).split(".")
+    if len(raw) < 2:
+        return False
+    try:
+        return (int(raw[0]), int(raw[1])) >= (1, 1)
+    except ValueError:
+        return False
+
+
+def verdict_tampered(ws, stage, run, digests=None, config=None):
+    # type: (str, str, str, Optional[dict], Optional[dict]) -> bool
+    """True when check.md exists and does not match its recorded digest in _meta/verdicts.json.
+
+    Pre-1.1 workspaces without an entry for a legacy check.md stay compatible; workspaces created
+    with Werk 1.1 or newer require every check.md to have a matching recorded digest.
+    """
+    path = os.path.join(run_folder(ws, stage, run), CHECK_FILE)
+    if not os.path.isfile(path):
+        return False
+    key = verdict_key(stage, run)
+    expected = digests.get(key) if isinstance(digests, dict) else None
+    if expected is None:
+        return _requires_digest(config)
+    actual = verdict_digest(path)
+    return actual != expected
+
+
+def tampered_verdicts(ws, config=None):
+    # type: (str, Optional[dict]) -> tuple
+    """([(stage, run), ...], problem or None) for every check.md that fails digest verification."""
+    config = paths.load_config(ws) if config is None else config
+    digests, problem = read_verdicts(ws)
+    if problem is not None:
+        return [], problem
+    found = []
+    for run in runs(ws, config):
+        for stage in stages(ws):
+            if verdict(ws, stage, run) not in (None, "bad") and verdict_tampered(ws, stage, run, digests, config):
+                found.append((stage, run))
+    return found, None
 
 
 def current_stage(ws, run):

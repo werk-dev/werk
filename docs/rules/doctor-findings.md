@@ -79,6 +79,18 @@ A link in a file of the workspace names a file that is not there. One line per b
 A `check.md` was not written by `ws check`. Record the verdict again. The Fix also offers `--fail`.
 
 ```text
+[stops work] The verdict of <stage> <run> does not match its recorded digest. Fix: <the ws check command with --pass and your words>
+```
+
+A `check.md` was changed or forged outside `ws check`. Record the verdict again. The Fix also offers `--fail`.
+
+```text
+[stops work] _meta/verdicts.json is not usable (<error>). Fix: remove _meta/verdicts.json and record each verdict again with ws check
+```
+
+The digest file cannot be read or holds bad JSON. Remove it and record each verdict again.
+
+```text
 [stops work] "run_word" is <value>. Why: <why>. Fix: fix kits/<kit>/kit.json
 ```
 

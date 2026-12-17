@@ -74,7 +74,7 @@ pass
 script: partial-one | 2026-12-15 | partial: partial-one: two screenshots were pasted
 ```
 
-A pass locks the run folder. The guard refuses edits in it. `--reopen WORDS` turns the pass into `fail: reopened` with the owner's words and unlocks the folder. The reopen prints one line that points to `/werk:learn`, so the lesson is kept. A written verdict rebuilds `NOW.md` under the workspace lock.
+A pass locks the run folder. The guard refuses edits in it. `ws check` writes `check.md` read-only and stores its SHA-256 digest in `_meta/verdicts.json`. If a verdict is changed outside `ws check`, `ws doctor` and later `ws check` runs stop with a finding. `--reopen WORDS` turns the pass into `fail: reopened` with the owner's words and unlocks the folder. The reopen prints one line that points to `/werk:learn`, so the lesson is kept. A written verdict rebuilds `NOW.md` under the workspace lock.
 
 ## Exit codes
 

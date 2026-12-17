@@ -115,12 +115,12 @@ Uninstall the plugin in your harness (`claude plugin uninstall werk@werk`, `code
 In the software kit, `_shared/checks.md` is code too: the build check runs every command in it with `sh` and the person's rights, in both lanes the agent runs them too, and they may use the network. Read a change to that table like code.
 
 
-The guard reads Write, Edit and plain shell commands: redirects, and the commands tee, touch, rm, cp and mv, also after cd or pushd. It is a best-effort reader. It cannot see:
+The guard reads Write, Edit and plain shell commands: redirects, and the commands tee, touch, rm, cp, mv, sed -i and truncate, also after cd or pushd. It is a best-effort reader. It cannot see:
 
 - paths held in variables or built by expansion
 - options that take a value (`cp -t dir`, `touch -r ref`)
 - `sudo`, `env`, `xargs`, `find -delete` and other wrappers
-- other programs that write (`sed -i`, `dd`, `ln`, `install`, `truncate`, `python3 -c`, script files, a tool's own output argument)
+- other programs that write (`dd`, `ln`, `install`, `python3 -c`, script files, a tool's own output argument)
 - `[[ a > b ]]` and `(( a > b ))`
 - the `<>` redirect
 - `case` patterns

@@ -670,3 +670,52 @@ class DoctorTest(TmpCase):
                 result = self.doctor(ws)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(result.stdout.splitlines()[0], "Healthy.", result.stdout)
+
+    def test_tampered_verdict_stops_work_and_fix_clears_it(self):
+        for layout in LAYOUTS:
+            with self.subTest(layout=layout):
+                ws, _ = fresh(layout)
+                self.assertEqual(run_ws(["make", "run", "one"], cwd=ws).returncode, 0)
+                put(os.path.join(ws, "stages", "01_spec", "output", "one", "spec.md"), "spec\n")
+                self.assertEqual(run_ws(["check", "01_spec", "one", "--pass", "good"], cwd=ws).returncode, 0)
+                self.assertEqual(self.doctor(ws).returncode, 0)
+                verdict_path = os.path.join(ws, "stages", "01_spec", "output", "one", "check.md")
+                os.chmod(verdict_path, 0o644)
+                put(verdict_path, "pass\nforged\n")
+                text = self.has(ws, "stops work", "does not match its recorded digest")
+                self.assertIn('Fix: record it again with ws check 01_spec one --pass "<the owner\'s words>" '
+                              '(or --fail "<why>")', text)
+                self.assertEqual(self.doctor(ws).returncode, 1)
+                self.assertEqual(run_ws(["check", "01_spec", "one", "--pass", "verified"], cwd=ws).returncode, 0)
+                self.lacks(ws, "does not match its recorded digest")
+                self.assertEqual(self.doctor(ws).returncode, 0)
+
+    def test_forged_verdict_without_digest_stops_work_in_v1_1_workspace(self):
+        ws, _ = fresh("root")
+        config_path = os.path.join(ws, "_meta", "workspace.json")
+        with open(config_path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        config["created_with"] = "1.1.0"
+        put(config_path, json.dumps(config, indent=2) + "\n")
+        self.assertEqual(run_ws(["make", "run", "one"], cwd=ws).returncode, 0)
+        put(os.path.join(ws, "stages", "01_spec", "output", "one", "check.md"), "pass\nforged\n")
+        self.has(ws, "stops work", "does not match its recorded digest")
+        self.assertEqual(self.doctor(ws).returncode, 1)
+
+    def test_legacy_v1_0_workspace_without_digests_stays_healthy(self):
+        ws, _ = fresh("root")
+        config_path = os.path.join(ws, "_meta", "workspace.json")
+        with open(config_path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        config["created_with"] = "1.0.0"
+        put(config_path, json.dumps(config, indent=2) + "\n")
+        self.assertEqual(run_ws(["make", "run", "one"], cwd=ws).returncode, 0)
+        put(os.path.join(ws, "stages", "01_spec", "output", "one", "check.md"), "pass\nscript: ok | 2026-01-01\n")
+        self.lacks(ws, "does not match its recorded digest")
+        self.assertEqual(self.doctor(ws).returncode, 0)
+
+    def test_corrupted_verdicts_json_stops_work(self):
+        ws, _ = fresh("root")
+        put(os.path.join(ws, "_meta", "verdicts.json"), "{not json")
+        self.has(ws, "stops work", "_meta/verdicts.json is not usable")
+        self.assertEqual(self.doctor(ws).returncode, 1)

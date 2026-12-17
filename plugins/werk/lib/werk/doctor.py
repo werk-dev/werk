@@ -136,13 +136,24 @@ def _links(ws, config):
     return problems
 
 
-def _verdicts(ws):
+def _verdicts(ws, config=None):
     problems = []
-    for run in runs.runs(ws):
+    config = paths.load_config(ws) if config is None else config
+    digests, problem = runs.read_verdicts(ws)
+    if problem is not None:
+        problems.append((STOPS, _fix(
+            "_meta/verdicts.json is not usable (%s)" % problem,
+            "remove _meta/verdicts.json and record each verdict again with ws check")))
+    for run in runs.runs(ws, config):
         for stage in runs.stages(ws):
-            if runs.verdict(ws, stage, run) == "bad":
+            found = runs.verdict(ws, stage, run)
+            if found == "bad":
                 problems.append((STOPS, _fix(
                     "The verdict of %s%s has a first line that is neither \"pass\" nor \"fail: <why>\""
+                    % (stage, _shown(run)), _record_again(stage, run))))
+            elif found is not None and problem is None and runs.verdict_tampered(ws, stage, run, digests, config):
+                problems.append((STOPS, _fix(
+                    "The verdict of %s%s does not match its recorded digest"
                     % (stage, _shown(run)), _record_again(stage, run))))
     return problems
 
@@ -395,7 +406,7 @@ def findings(ws):
               ("root CONTEXT.md", lambda: _root_context(ws)), ("python3", _python),
               ("instruction file", lambda: _nested_block(ws)), ("journal and werk.md", lambda: _not_enabled(ws))]
     if config is not None:
-        checks += [("link", lambda: _links(ws, config)), ("verdict", lambda: _verdicts(ws)),
+        checks += [("link", lambda: _links(ws, config)), ("verdict", lambda: _verdicts(ws, config)),
                    ("stage order", lambda: _order(ws)), ("guard", lambda: _guard(ws)),
                    ("run folder", lambda: _loose_files(ws, config)),
                    ("version", lambda: _created_with(config)), ("kit tool", lambda: _tools(ws, config)),

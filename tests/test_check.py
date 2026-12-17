@@ -1,9 +1,11 @@
 import contextlib
 import datetime
+import hashlib
 import io
 import json
 import os
 import re
+import stat
 import subprocess
 import unittest
 from unittest import mock
@@ -238,8 +240,10 @@ class CheckTest(TmpCase):
                 ("pass", "looks right\nto me", "pass", 'owner | 2026-12-13 | "looks right to me"'),
                 ("fail", "no scope", "fail: no scope", 'owner | 2026-12-13 | "no scope"'),
                 ("skip", "not needed", "pass", 'skipped by the owner | 2026-12-13 | "not needed"')):
-            if os.path.exists(os.path.join(self.run_dir, "check.md")):
-                os.remove(os.path.join(self.run_dir, "check.md"))
+            check_file = os.path.join(self.run_dir, "check.md")
+            if os.path.exists(check_file):
+                os.chmod(check_file, 0o644)
+                os.remove(check_file)
             code, _, _ = self.check(mode=mode, words=words)
             self.assertEqual(code, 1 if mode == "fail" else 0)
             self.assertEqual(self.verdict_file(), "%s\n%s\n" % (line1, line2))
@@ -381,8 +385,10 @@ class CheckTest(TmpCase):
             put(os.path.join(folder, "spec.md"), "x\n")
             put(os.path.join(ws, "_tools", "checks", "01_spec", "ok.py"), script('print("ok")'))
             for cwd in (root, sub):
-                if os.path.exists(os.path.join(folder, "check.md")):
-                    os.remove(os.path.join(folder, "check.md"))
+                check_file = os.path.join(folder, "check.md")
+                if os.path.exists(check_file):
+                    os.chmod(check_file, 0o644)
+                    os.remove(check_file)
                 r = run_ws(["check", "01_spec", "alpha"], cwd=cwd)
                 self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "ok\n", ""), (layout, cwd))
                 self.assertRegex(self.verdict_file(folder), r"^pass\nscript: ok \| %s\n$" % DATE)
@@ -504,7 +510,9 @@ class CheckTest(TmpCase):
         payload["tool_input"]["file_path"] = os.path.join(folder, "check.md")
         nexts(json.loads(run_ws(["guard"], cwd=self.ws, stdin=json.dumps(payload)).stdout)
               ["hookSpecificOutput"]["permissionDecisionReason"])
-        put(os.path.join(folder, "check.md"), "maybe\n")
+        check_file = os.path.join(folder, "check.md")
+        os.chmod(check_file, 0o644)
+        put(check_file, "maybe\n")
         from werk import doctor
 
         commands += [text.split("Fix: ", 1)[1] for _, text in doctor.findings(self.ws)
@@ -587,6 +595,91 @@ class NowAfterCheckTest(TmpCase):
                 code = check.run(ws, "01_spec", "alpha", "pass", "fine", DAY)
         self.assertEqual(code, 0)
         self.assertEqual(seen, [[ws]])
+
+
+class VerdictTamperTest(TmpCase):
+    """ws check writes check.md read-only (0o444), records its SHA-256 in _meta/verdicts.json,
+    and detects tampering on subsequent ws check runs."""
+
+    def setUp(self):
+        self.ws, self.root, self.sub = make_workspace("root")
+        self.run_dir = os.path.join(self.ws, "stages", "01_spec", "output", "alpha")
+        self.plan_dir = os.path.join(self.ws, "stages", "02_plan", "output", "alpha")
+        put(os.path.join(self.run_dir, "spec.md"), "the spec\n")
+        put(os.path.join(self.plan_dir, "plan.md"), "the plan\n")
+
+    def check_path(self, folder=None):
+        return os.path.join(folder or self.run_dir, "check.md")
+
+    def test_verdict_is_read_only_and_digest_recorded(self):
+        r = run_ws(["check", "01_spec", "alpha", "--pass", "good"], cwd=self.ws)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        path = self.check_path()
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+        self.assertEqual(mode & 0o222, 0, oct(mode))
+        if os.name != "nt":
+            self.assertEqual(mode, 0o444, oct(mode))
+        with self.assertRaises(PermissionError):
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("forged\n")
+        verdicts_path = os.path.join(self.ws, "_meta", "verdicts.json")
+        self.assertTrue(os.path.isfile(verdicts_path))
+        with open(verdicts_path, encoding="utf-8") as handle:
+            digests = json.load(handle)
+        with open(path, "rb") as handle:
+            expected = hashlib.sha256(handle.read().replace(b"\r\n", b"\n")).hexdigest()
+        self.assertEqual(digests["stages/01_spec/output/alpha/check.md"], expected)
+
+    def test_reopen_and_recheck_unlock_update_and_relock(self):
+        self.assertEqual(run_ws(["check", "01_spec", "alpha", "--pass", "good"], cwd=self.ws).returncode, 0)
+        r = run_ws(["check", "01_spec", "alpha", "--reopen", "fix detail"], cwd=self.ws)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        path = self.check_path()
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode) & 0o222, 0)
+        put(os.path.join(self.ws, "_tools", "checks", "01_spec", "ok.py"), script('print("ok")'))
+        r = run_ws(["check", "01_spec", "alpha"], cwd=self.ws)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode) & 0o222, 0)
+        with open(os.path.join(self.ws, "_meta", "verdicts.json"), encoding="utf-8") as handle:
+            digests = json.load(handle)
+        with open(path, "rb") as handle:
+            expected = hashlib.sha256(handle.read().replace(b"\r\n", b"\n")).hexdigest()
+        self.assertEqual(digests["stages/01_spec/output/alpha/check.md"], expected)
+
+    def test_tampered_verdict_stops_subsequent_checks_until_owner_records_again(self):
+        put(os.path.join(self.ws, "_tools", "checks", "01_spec", "ok.py"), script('print("ok")', 1))
+        self.assertEqual(run_ws(["check", "01_spec", "alpha"], cwd=self.ws).returncode, 1)
+        path = self.check_path()
+        os.chmod(path, 0o644)
+        put(path, "pass\nforged\n")
+        os.chmod(path, 0o444)
+        # Re-checking the same stage with a script refuses with [stops work]
+        r = run_ws(["check", "01_spec", "alpha"], cwd=self.ws)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("[stops work]", r.stderr)
+        self.assertIn("does not match its recorded digest", r.stderr)
+        # Reopening a tampered verdict also refuses
+        r = run_ws(["check", "01_spec", "alpha", "--reopen", "try"], cwd=self.ws)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("[stops work]", r.stderr)
+        # Checking a later stage also detects the tampered earlier verdict
+        r = run_ws(["check", "02_plan", "alpha", "--pass", "looks good"], cwd=self.ws)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("[stops work]", r.stderr)
+        self.assertIn("01_spec alpha", r.stderr)
+        # Owner re-recording the tampered stage repairs it and updates the digest
+        r = run_ws(["check", "01_spec", "alpha", "--fail", "was forged"], cwd=self.ws)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(r.stderr, "")
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode) & 0o222, 0)
+        # Subsequent check on 02_plan now works
+        r = run_ws(["check", "02_plan", "alpha", "--pass", "looks good"], cwd=self.ws)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_legacy_workspace_without_digests_stays_compatible(self):
+        put(self.check_path(), "pass\nscript: old | 2026-01-01\n")
+        r = run_ws(["check", "02_plan", "alpha", "--pass", "good"], cwd=self.ws)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == "__main__":

@@ -300,6 +300,45 @@ class GuardTest(TmpCase):
         for cmd in ("cp footage/a b", "mv footage/a b", "cat footage/a"):
             self.assertEqual(self.guard("Bash", {"command": cmd}), "", cmd)
 
+    def test_denies_sed_in_place_and_truncate(self):
+        sed_forms = (
+            "sed -i 's/fail/pass/' %s",
+            "sed -i.bak 's/fail/pass/' %s",
+            "sed --in-place 's/fail/pass/' %s",
+            "sed --in-place=.bak 's/fail/pass/' %s",
+            "sed -i '' 's/fail/pass/' %s",
+            "sed -i '' -e 's/fail/pass/' %s",
+            "sed -i .bak 's/fail/pass/' %s",
+            "sed -Ei '' 's/fail/pass/' %s",
+            "sed -i'' 's/fail/pass/' %s",
+            "sed -e 's/fail/pass/' -i %s",
+            "truncate -s 0 %s",
+            "truncate --size=0 %s",
+            "truncate -s0 %s",
+            "truncate -c -s 0 %s",
+        )
+        targets = (
+            ("stages/01_brief/output/teaser/check.md", CHECK),
+            ("stages/01_brief/output/done/brief.md", PASSED),
+            ("_archive/old.md", ARCHIVE),
+            ("footage/a.txt", PROTECTED),
+        )
+        for template in sed_forms:
+            for rel, expected in targets:
+                cmd = template % rel
+                with self.subTest(cmd=cmd):
+                    self.reason(self.guard("Bash", {"command": cmd}), expected)
+        for allowed in (
+                "sed 's/a/b/' footage/a.txt",
+                "sed -e 's/a/b/' stages/01_brief/output/done/check.md",
+                "sed -i '' 's/a/b/' stages/01_brief/output/teaser/brief.md",
+                "sed -i -f footage/rules.sed stages/01_brief/output/teaser/brief.md",
+                "truncate -s 0 stages/01_brief/output/teaser/brief.md",
+                "truncate -r footage/ref.txt stages/01_brief/output/teaser/brief.md",
+        ):
+            with self.subTest(allowed=allowed):
+                self.assertEqual(self.guard("Bash", {"command": allowed}), "", allowed)
+
     def test_contract_8_unresolvable_targets(self):
         cmd = 'touch footage/$X footage/* footage/? footage/[ab] footage/{a,b} ~/x `pwd`/footage "footage/$X"'
         self.assertEqual(self.guard("Bash", {"command": cmd}), "")

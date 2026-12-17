@@ -24,7 +24,8 @@ The guard is a best-effort reader of plain shell commands; it never raises. It r
    $ or a backtick or cannot be resolved (item 8) make the folder unknown: relative
    targets are skipped until the scope ends or a cd to an absolute folder.
 7. The write commands tee, touch, rm (every operand), cp, mv (the last of two or more
-   operands), named by the first word after any NAME=value words and the keywords
+   operands), sed with -i or --in-place (the file operands), and truncate (every file
+   operand after its options), named by the first word after any NAME=value words and the keywords
    ! { if then else elif do while until time (/bin/rm counts as rm). Words starting
    with - are options; after -- every word is an operand. recursive_removals gives the
    operands of an rm with -r, -R or --recursive (alone or in a cluster such as -rf).
@@ -35,7 +36,7 @@ The guard is a best-effort reader of plain shell commands; it never raises. It r
 
 Cannot see: paths in variables or built by expansion, options that take a value
 (cp -t, touch -r), wrappers (sudo, env, xargs, find -delete), other programs that write
-(sed -i, dd, ln, install, truncate, python3 -c, scripts, a tool's output argument),
+(dd, ln, install, python3 -c, scripts, a tool's output argument),
 [[ a > b ]] and (( a > b )), the <> redirect (read as input), case patterns, ANSI-C quotes, process substitution, aliases, functions,
 eval, backtick command substitution as a scope, CDPATH, cd -P through symlinks. It
 knows nothing about workspaces.
@@ -483,7 +484,17 @@ class _Finder(object):
         if name in ("cd", "pushd", "popd"):
             return _change_folder(name, args, here)
         base = os.path.basename(name)
-        if name.unresolved or base not in WRITERS_EVERY + WRITERS_LAST:
+        if name.unresolved:
+            return here
+        if base == "sed":
+            for word in _sed_targets(args):
+                self.target(word, here)
+            return here
+        if base == "truncate":
+            for word in _truncate_targets(args):
+                self.target(word, here)
+            return here
+        if base not in WRITERS_EVERY + WRITERS_LAST:
             return here
         operands = _operands(args)
         if base in WRITERS_EVERY:
@@ -493,6 +504,100 @@ class _Finder(object):
         elif len(operands) >= 2:
             self.target(operands[-1], here)
         return here
+
+
+def _sed_targets(args):
+    """File operands of sed when -i or --in-place is given; empty when sed only prints."""
+    in_place = False
+    has_script = False
+    operands = []
+    options = True
+    i = 0
+    while i < len(args):
+        word = args[i]
+        if not options:
+            operands.append(word)
+            i += 1
+            continue
+        if word == "--":
+            options = False
+            i += 1
+            continue
+        if word == "--in-place" or word.startswith("--in-place="):
+            in_place = True
+            i += 1
+            continue
+        if word in ("--expression", "--file"):
+            has_script = True
+            i += 2
+            continue
+        if word.startswith(("--expression=", "--file=")):
+            has_script = True
+            i += 1
+            continue
+        if word.startswith("--"):
+            i += 1
+            continue
+        if word.startswith("-") and len(word) > 1:
+            cluster = word[1:]
+            for idx, char in enumerate(cluster):
+                if char == "i":
+                    in_place = True
+                    # BSD sed -i '' takes an empty suffix word before the script or flags.
+                    if idx == len(cluster) - 1 and i + 1 < len(args) and args[i + 1] == "":
+                        i += 1
+                    break
+                if char in ("e", "f"):
+                    has_script = True
+                    if idx == len(cluster) - 1:
+                        i += 1
+                    break
+                if char == "l":
+                    if idx == len(cluster) - 1:
+                        i += 1
+                    break
+            i += 1
+            continue
+        operands.append(word)
+        i += 1
+    if not in_place:
+        return []
+    return operands if has_script else operands[1:]
+
+
+def _truncate_targets(args):
+    """File operands of truncate, skipping the values of -s/--size and -r/--reference."""
+    operands = []
+    options = True
+    i = 0
+    while i < len(args):
+        word = args[i]
+        if not options:
+            operands.append(word)
+            i += 1
+            continue
+        if word == "--":
+            options = False
+            i += 1
+            continue
+        if word in ("--size", "--reference"):
+            i += 2
+            continue
+        if word.startswith("--"):
+            i += 1
+            continue
+        if word.startswith("-") and len(word) > 1:
+            cluster = word[1:]
+            for idx, char in enumerate(cluster):
+                if char in ("s", "r"):
+                    if idx == len(cluster) - 1:
+                        i += 1
+                    break
+            i += 1
+            continue
+        operands.append(word)
+        i += 1
+    return operands
 
 
 def _operands(args):
