@@ -62,7 +62,7 @@ WERK-GUARD: git commit -n is refused. Why: -n skips the hooks, like --no-verify.
 
 ## Limits
 
-The guard reads Write, Edit and plain shell commands: redirects, and the commands tee, touch, rm, cp, mv, sed -i and truncate, also after cd or pushd. It is a best-effort reader. It cannot see:
+The guard reads Write, Edit and plain shell commands: redirects, and the commands tee, touch, rm, cp, mv, sed -i and truncate, also after cd or pushd. On Windows it also reads PowerShell and cmd.exe write commands such as Set-Content, Out-File, Remove-Item, Copy-Item, Move-Item, del, copy and move. It is a best-effort reader. It cannot see:
 
 - paths held in variables or built by expansion
 - options that take a value (`cp -t dir`, `touch -r ref`)

@@ -6,7 +6,7 @@
 
 Werk gives your AI coding agent a structured workspace with clear stages, plain-English contracts, and automatic checks. It works in **Claude Code**, **Codex**, **Antigravity**, and **Grok Build**.
 
-Version 1.0.0 ships five kits: **Software**, **Design**, **Video**, **Photo**, and **Blank**.
+Version 1.1.0 ships five kits: **Software**, **Design**, **Video**, **Photo**, and **Blank**.
 
 ## Fastest way to start
 
@@ -22,11 +22,20 @@ Your agent checks your setup, installs the right plugin for its harness, verifie
 
 ### Option 2: Run one line in your terminal
 
+macOS and Linux:
+
 ```sh
 curl -fsSL https://getwerk.dev/install.sh | sh
 ```
 
-This clones Werk into `~/.werk`, installs `ws`, and configures every supported harness found on your machine.
+Windows (PowerShell):
+
+```powershell
+git clone https://github.com/werk-labs/werk "$HOME\.werk"
+pwsh "$HOME\.werk\scripts\install.ps1"
+```
+
+This clones Werk into `~/.werk` (`%USERPROFILE%\.werk` on Windows), installs `ws` (`ws.cmd` on Windows), and configures every supported harness found on your machine.
 
 ## Starter prompts for all five kits
 
@@ -80,7 +89,7 @@ Invoke skills with `/werk:new`, `/werk:make`, or `/new`.
 
 ### Requirements
 
-Needs Python 3.9 or newer on macOS or Linux. Native Windows support is planned after `v1.0.0` (use WSL for now).
+Needs Python 3.9 or newer on macOS, Linux, or Windows.
 
 ## Start
 

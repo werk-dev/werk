@@ -38,11 +38,20 @@ Your agent checks Python 3.9+, installs Werk for your harness, and tells you wha
 
 ### Option 2: Run one line in your terminal
 
+On macOS and Linux:
+
 ```sh
 curl -fsSL https://getwerk.dev/install.sh | sh
 ```
 
-This installs `ws` into `~/.local/bin/ws` and configures every supported harness found on your machine.
+On Windows (PowerShell):
+
+```powershell
+git clone https://github.com/werk-labs/werk "$HOME\.werk"
+pwsh "$HOME\.werk\scripts\install.ps1"
+```
+
+This installs `ws` (`ws.cmd` on Windows) into `~/.local/bin/` and configures every supported harness found on your machine.
 
 ### Manual harness commands
 
@@ -148,5 +157,5 @@ Healthy.
 
 ## Limits
 
-- Needs Python 3.9 or newer on macOS or Linux. Native Windows support is planned after `v1.0.0` (use WSL for now).
+- Needs Python 3.9 or newer on macOS, Linux or Windows.
 - claude.ai web does not load plugins that include a `bin/` folder; use the desktop or CLI harnesses instead.

@@ -61,6 +61,6 @@ Check what you typed against the usage line above. `ws help` lists every command
 
 ## Limits
 
-- The guard reads Write, Edit and plain shell commands. It is a best-effort reader, not a sandbox.
+- The guard reads Write, Edit and plain shell commands (sh, PowerShell and `cmd.exe`). It is a best-effort reader, not a sandbox.
 - It cannot see paths held in variables, aliases, functions, `eval`, commands inside `sh -c`, and other programs that write. The [plugin README](https://github.com/werk-labs/werk/blob/main/plugins/werk/README.md) lists every limit.
 - A guard that crashes lets the call through. Werk does not set `onFailure` to block, so a broken guard cannot lock you out of every tool. `ws doctor` checks that the guard runs.

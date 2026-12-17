@@ -48,7 +48,7 @@ What to do: Change into the workspace folder, or start Claude Code there. To bui
 Could not lock the workspace. Why: <error>. Next: <the same command again>
 ```
 
-Why: `ws check` and `ws make` lock the workspace folder, so two commands never write at once. While one command writes, a second command waits. So this message is not ordinary contention. It means the system gave no lock. The system has no file locks, the folder cannot be opened, or `flock` failed. The Why part says which. `ws make` locks before it writes, so it wrote nothing. `ws check` runs the check scripts first and takes the lock to write the verdict. The check scripts have already run, and a retry runs them again. Any file they wrote stays. No verdict was written.
+Why: `ws check` and `ws make` lock the workspace folder, so two commands never write at once. While one command writes, a second command waits. So this message is not ordinary contention. It means the system gave no lock. The system has no file locks, the folder cannot be opened, or `flock` or Windows file locking failed. The Why part says which. `ws make` locks before it writes, so it wrote nothing. `ws check` runs the check scripts first and takes the lock to write the verdict. The check scripts have already run, and a retry runs them again. Any file they wrote stays. No verdict was written.
 
 What to do: Read the Why part. Look at what your own check scripts write, because a retry runs them again. Then run the same command again. A workspace on a disk that refuses locks needs a move to a local disk.
 
@@ -148,7 +148,7 @@ What to do: Pass the earlier stage again. If its change affects the later work, 
 No browser found. Why: <why>. Next: install one with /werk:tools, or save the screenshot yourself as <screenshot>-pasted.png
 ```
 
-Why: `_tools/shot.py` looks for Chrome or Chromium. It tries `WERK_BROWSER` first, then names on the path, then the macOS apps. It found none. The Why part says which case it was, such as `WERK_BROWSER` set and empty, which turns the browser off.
+Why: `_tools/shot.py` looks for Chrome, Chromium or Edge. It tries `WERK_BROWSER` first, then names on the path, then the macOS apps and Windows installs. It found none. The Why part says which case it was, such as `WERK_BROWSER` set and empty, which turns the browser off.
 
 What to do: Save the screenshot yourself, as a file at the path in the Next part. The stage then ends with a partial verdict. Or install a browser with `/werk:tools` and run the script again. See [The design kit](kits/design.md).
 
@@ -204,7 +204,7 @@ Werk: Python 3 is missing. Run /werk:tools.
 
 Why: At session start, a hook looks for a workspace and runs `ws brief`. `ws` needs `python3`. The hook found none on the path, so it prints this line and does nothing else. Until Python is back, the guard refuses nothing.
 
-What to do: Type `/werk:tools`. It names the install line for your system and asks before it runs it. Or install Python 3.9 or newer yourself and start a new session. See [/werk:tools](skills/tools.md).
+What to do: Type `/werk:tools`. It names the install line for your system and asks before it runs it. Or install Python 3.9 or newer yourself (`winget install Python.Python.3` on Windows) and start a new session. See [/werk:tools](skills/tools.md).
 
 ## Limits
 
