@@ -533,8 +533,9 @@ class BuildCheckTest(TmpCase):
             py = os.path.join(bin_folder, "fake_git.py")
             with open(py, "w", encoding="utf-8") as handle:
                 handle.write("import subprocess, sys\n"
-                             "if '-U0' in sys.argv[1:]: sys.exit(128)\n"
-                             "sys.exit(subprocess.call([%r] + sys.argv[1:]))\n" % real_git)
+                             "args = [a.replace('{commit}', '^{commit}') if '{commit}' in a and '^{commit}' not in a else a for a in sys.argv[1:]]\n"
+                             "if '-U0' in args: sys.exit(128)\n"
+                             "sys.exit(subprocess.call([%r] + args))\n" % real_git)
             with open(os.path.join(bin_folder, "git.cmd"), "w", encoding="utf-8", newline="\r\n") as handle:
                 handle.write('@echo off\n"%s" -I "%s" %%*\n' % (sys.executable, py))
         else:
