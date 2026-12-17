@@ -171,7 +171,7 @@ class GuardTest(TmpCase):
         cmd = "cd \"%s\"\necho x > footage/a.txt" % self.ws
         self.reason(self.guard("Bash", {"command": cmd}, cwd=self.sub), PROTECTED)
 
-    @unittest.skipIf(os.geteuid() == 0, "root reads any file")
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "requires POSIX non-root chmod")
     def test_unreadable_verdict_does_not_open_the_gate(self):
         locked = self.p("stages/01_brief/output/teaser/check.md")
         with open(locked, "w") as f:
@@ -236,7 +236,7 @@ class GuardTest(TmpCase):
         self.reason(self.guard("Bash", {"command": "echo x 2>&1 > footage/a"}), PROTECTED)
         self.assertEqual(self.guard("Bash", {"command": "echo x >&2"}), "")
 
-    @unittest.skipIf(os.geteuid() == 0, "root lists any folder")
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "requires POSIX non-root chmod")
     def test_verdict_read_without_listing_output(self):
         folder = self.p("stages/02_script/output")
         with open(os.path.join(folder, "done", "check.md"), "w") as f:
@@ -350,7 +350,7 @@ class GuardTest(TmpCase):
             self.reason(self.guard("Bash", {"command": cmd}), PROTECTED)
         self.assertEqual(self.guard("Bash", {"command": "touch a 'footage/b"}), "")
 
-    @unittest.skipIf(os.geteuid() == 0, "root lists any folder")
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "requires POSIX non-root chmod")
     def test_verdict_read_when_first_stage_cannot_be_listed(self):
         with open(self.p("stages/02_script/output/done/check.md"), "w") as f:
             f.write("pass\n")

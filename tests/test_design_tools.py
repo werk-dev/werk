@@ -12,7 +12,7 @@ import sys
 import threading
 from unittest import mock
 
-from helpers import LAYOUTS, PLUGIN, TmpCase, fake_browser, load_tool, make_tmp, png_bytes, run_ws
+from helpers import LAYOUTS, PLUGIN, TmpCase, fake_browser, load_tool, make_dir_link, make_tmp, png_bytes, run_ws
 
 KIT = os.path.join(PLUGIN, "kits", "design")
 RUN = "sample"
@@ -102,6 +102,8 @@ class ShotTest(TmpCase):
         ]
         for layout in LAYOUTS:
             for name, args, env, prepare, code, start, written in rows:
+                if os.name == "nt" and prepare == "read-only":
+                    continue
                 with self.subTest(layout=layout, row=name):
                     ws = design_workspace(layout)
                     put(os.path.join(ws, "page.html"), PAGE)
@@ -220,6 +222,18 @@ class ShotTest(TmpCase):
         self.assertEqual(shot.find_browser(empty, apps=(app,), platform="linux")[0], None)
         self.assertEqual(shot.find_browser(empty, apps=(os.path.dirname(app),), platform="darwin")[0], None)
         self.assertEqual(shot.find_browser(env, apps=(app,), platform="darwin")[0], chrome)
+        self.assertEqual(shot.find_browser(empty, apps=(app,), platform="win32")[0], app)
+        # Windows default Chrome/Chromium/Edge discovery via LOCALAPPDATA / PROGRAMFILES
+        win_root = make_tmp()
+        edge = os.path.join(win_root, "Microsoft", "Edge", "Application", "msedge.exe")
+        put(edge, b"")
+        win_env = {"PATH": empty["PATH"], "LOCALAPPDATA": win_root,
+                   "PROGRAMFILES": os.path.join(win_root, "none1"),
+                   "PROGRAMFILES(X86)": os.path.join(win_root, "none2")}
+        self.assertEqual(shot.find_browser(win_env, platform="win32")[0], edge)
+        win_chrome = os.path.join(win_root, "Google", "Chrome", "Application", "chrome.exe")
+        put(win_chrome, b"")
+        self.assertEqual(shot.find_browser(win_env, platform="win32")[0], win_chrome)
 
     def test_png_size(self):
         shot = load_tool(os.path.join(KIT, "tools", "shot.py"))
@@ -385,14 +399,15 @@ class SheetTest(TmpCase):
         self.drafts(ws, ("a", "b"))
         pick = os.path.join(ws, "stages", "03_pick", "output", RUN)
         os.makedirs(pick)
-        os.chmod(pick, 0o555)
-        try:
-            result = self.sheet(ws)
-        finally:
-            os.chmod(pick, 0o755)
-        self.assertEqual(result.returncode, 1)
-        self.assertTrue(result.stderr.startswith("The sheet was not saved. Why: "), result.stderr)
-        self.assertNotIn("Traceback", result.stderr)
+        if os.name != "nt":
+            os.chmod(pick, 0o555)
+            try:
+                result = self.sheet(ws)
+            finally:
+                os.chmod(pick, 0o755)
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue(result.stderr.startswith("The sheet was not saved. Why: "), result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
         sheet = load_tool(os.path.join(ws, "_tools", "sheet.py"))
         out = os.path.join(pick, "sheet.html")
         with mock.patch.object(sheet.os, "write", side_effect=OSError(28, "No space left on device")):
@@ -459,7 +474,7 @@ class SheetTest(TmpCase):
         ws = design_workspace()
         self.drafts(ws, ("a", "b"))
         outside = make_tmp()
-        os.symlink(outside, os.path.join(ws, "_scratch"))
+        make_dir_link(outside, os.path.join(ws, "_scratch"))
         result = self.sheet(ws)
         self.assertEqual(result.returncode, 1)
         self.assertTrue(result.stderr.startswith("_scratch/ is outside the workspace. Why: "), result.stderr)
@@ -702,7 +717,7 @@ class ShotFrameTest(TmpCase):
         ws = design_workspace()
         put(os.path.join(ws, "page.html"), PAGE)
         outside = make_tmp()
-        os.symlink(outside, os.path.join(ws, "_scratch"))
+        make_dir_link(outside, os.path.join(ws, "_scratch"))
         result = self.shot(ws, ["page.html", "390", "stages/01_brief/output/%s/a-390.png" % RUN])
         self.assertEqual(result.returncode, 1)
         self.assertTrue(result.stderr.startswith("_scratch/ is outside the workspace. Why: "), result.stderr)
@@ -716,7 +731,7 @@ class ShotFrameTest(TmpCase):
                 ws = design_workspace(layout)
                 put(os.path.join(ws, "page.html"), PAGE)
                 outside = make_tmp()
-                os.symlink(outside, os.path.join(ws, "pics"))
+                make_dir_link(outside, os.path.join(ws, "pics"))
                 for out in (os.path.join(outside, "a-390.png"), "pics/a-390.png"):
                     result = self.shot(ws, ["page.html", "390", out])
                     self.assertEqual(result.returncode, 1)

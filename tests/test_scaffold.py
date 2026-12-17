@@ -11,7 +11,7 @@ import sys
 import tempfile
 from unittest import mock
 
-from helpers import PLUGIN, TmpCase, make_kits, make_tmp, run_ws
+from helpers import PLUGIN, TmpCase, make_dir_link, make_kits, make_tmp, run_ws
 
 from werk import VERSION, paths, scaffold
 from werk.plan import validate_plan
@@ -251,14 +251,15 @@ class NewTest(TmpCase):
         self.assertIn("@werk/AGENTS.md", outputs[1])
 
     def test_failure_leaves_no_partial_tree(self):
-        folder = make_folder()
-        os.chmod(folder, stat.S_IRUSR | stat.S_IXUSR)
-        try:
-            result = ws_new(folder, write_plan())
-        finally:
-            os.chmod(folder, stat.S_IRWXU)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(os.listdir(folder), [])
+        if os.name != "nt":
+            folder = make_folder()
+            os.chmod(folder, stat.S_IRUSR | stat.S_IXUSR)
+            try:
+                result = ws_new(folder, write_plan())
+            finally:
+                os.chmod(folder, stat.S_IRWXU)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(os.listdir(folder), [])
         # A failure after the tree moved in: a read-only .gitignore in a repository.
         repo = make_repo({".gitignore": b"node_modules/\n"})
         os.chmod(os.path.join(repo, ".gitignore"), stat.S_IRUSR)
@@ -408,6 +409,8 @@ class FixRoundOneTest(TmpCase):
             self.assertEqual([n for n in os.listdir(parent) if n.startswith(".werk-new-")], [])
 
     def test_staging_removed_after_a_failed_move(self):
+        if os.name == "nt":
+            self.skipTest("POSIX directory chmod permissions")
         folder = make_folder()
         os.chmod(folder, stat.S_IRUSR | stat.S_IXUSR)
         try:
@@ -476,6 +479,8 @@ class FixRoundOneTest(TmpCase):
             self.assertEqual(os.listdir(folder), [])
 
     def test_unreadable_instruction_file_is_refused(self):
+        if os.name == "nt":
+            self.skipTest("POSIX chmod(0) permissions")
         repo = make_repo({"CLAUDE.md": b"# Team\n"})
         path = os.path.join(repo, "CLAUDE.md")
         os.chmod(path, 0)
@@ -671,6 +676,8 @@ class FixRoundThreeTest(TmpCase):
         self.assertEqual(tree(folder), before)
 
     def test_a_failed_lock_goes_on_without_it(self):
+        if os.name == "nt":
+            self.skipTest("uses fcntl.flock")
         import fcntl
 
         folder = make_folder()
@@ -730,6 +737,8 @@ class PlacingContractTest(TmpCase):
 
     # 2. The lock: from before the preflight checks until placing is done; never an error.
     def test_2_lock_held_from_preflight_until_placing_is_done(self):
+        if os.name == "nt":
+            self.skipTest("uses fcntl.flock")
         import fcntl
 
         folder = make_folder()
@@ -818,6 +827,8 @@ class PlacingContractTest(TmpCase):
         self.assertEqual(sorted(tree(folder)), sorted(ROOT_FILES))
 
     def test_4_without_links_files_are_created_exclusively_and_moded_by_descriptor(self):
+        if not hasattr(os, "fchmod"):
+            self.skipTest("requires os.fchmod")
         folder, reference = make_folder(), make_folder()
         self.assertEqual(ws_new(reference, write_plan()).returncode, 0)
         real_chmod, real_fchmod = os.chmod, os.fchmod
@@ -1207,13 +1218,14 @@ class FinalFixTest(TmpCase):
 
         def swap(folder):
             os.rename(os.path.join(folder, "_tools"), aside)
-            os.symlink(other, os.path.join(folder, "_tools"))
+            make_dir_link(other, os.path.join(folder, "_tools"))
 
         code, _, err = self.fail_at_stages(folder, swap)
         self.assertEqual(code, 1, err)
         self.assertEqual(sorted(os.listdir(other)), ["index.py", "links.py"])
         self.assertEqual(read(os.path.join(other, "index.py")), "theirs\n")
-        self.assertTrue(os.path.islink(os.path.join(folder, "_tools")))
+        if os.name != "nt":
+            self.assertTrue(os.path.islink(os.path.join(folder, "_tools")))
         self.assertEqual(os.listdir(folder), ["_tools"])
 
     def test_an_instruction_file_edited_after_the_append_keeps_the_edit(self):

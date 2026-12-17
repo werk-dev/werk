@@ -39,8 +39,12 @@ def _refuse(what, why, nxt):
 
 def _inside(full, folder):
     # type: (str, str) -> bool
-    """full is folder or below it; folder may be the root, /."""
-    return full == folder or full.startswith(folder if folder.endswith(os.sep) else folder + os.sep)
+    """full is folder or below it; folder may be the root, / or C:\\."""
+    norm_full = os.path.normcase(os.path.normpath(full))
+    norm_folder = os.path.normcase(os.path.normpath(folder))
+    return norm_full == norm_folder or norm_full.startswith(
+        norm_folder if norm_folder.endswith(os.sep) else norm_folder + os.sep
+    )
 
 
 def _ancestors(path):
@@ -86,8 +90,8 @@ def _respell(full, ws):
 def _protected_refusal(ws, config, full):
     # type: (str, dict, str) -> Optional[str]
     for entry in config.get("protected", []):
-        name = str(entry).strip("/")
-        if name and _within(full, os.path.realpath(os.path.join(ws, name))):
+        name = str(entry).replace("\\", "/").strip("/")
+        if name and _within(full, os.path.realpath(os.path.join(ws, *name.split("/")))):
             return _refuse("%s/ is protected" % name, "it is on the protected list of this workspace",
                            "write somewhere else, or ask the owner to change _meta/workspace.json")
     return None
@@ -137,10 +141,10 @@ def linked_refusal(ws, config, full):
     """full is a real path outside the workspace ws. Refused, as check_path refuses it, when it
     is inside the real path of a protected entry that links outside the workspace."""
     for entry in config.get("protected", []):
-        name = str(entry).strip("/")
-        target = os.path.realpath(os.path.join(ws, name))
+        name = str(entry).replace("\\", "/").strip("/")
+        target = os.path.realpath(os.path.join(ws, *name.split("/"))) if name else ""
         if name and not _inside(target, ws) and _within(full, target):
-            return check_path(ws, config, full)
+            return _protected_refusal(ws, config, full)
     return None
 
 
@@ -324,8 +328,8 @@ def _removal_refusal(ws, config, path):
     if name not in ("", ".", ".."):
         judged.append(os.path.join(os.path.realpath(os.path.dirname(path)), name))
     for entry in config.get("protected", []):
-        entry_name = str(entry).strip("/")
-        place = os.path.join(ws, entry_name)
+        entry_name = str(entry).replace("\\", "/").strip("/")
+        place = os.path.join(ws, *entry_name.split("/")) if entry_name else ""
         if not entry_name or not os.path.lexists(place):
             continue
         ups = _ancestors(place) + _ancestors(os.path.realpath(place))

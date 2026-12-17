@@ -30,7 +30,27 @@ from typing import Optional
 USAGE = "python3 -I _tools/export.py RUN"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SESSION = re.compile(r"[a-z]+-([0-9]+)-[A-Za-z0-9_]+")
-SIGNALS = {signal.SIGTERM, signal.SIGHUP}
+SIGNALS = {sig for name in ("SIGTERM", "SIGHUP") for sig in (getattr(signal, name, None),) if sig is not None}
+
+
+def _block_signals(block):
+    if hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_BLOCK if block else signal.SIG_UNBLOCK, SIGNALS)
+
+
+def _rmtree(path):
+    if not os.path.exists(path):
+        return
+    def _clear(func, target, _exc):
+        try:
+            os.chmod(target, 0o600)
+            func(target)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear)
+    else:
+        shutil.rmtree(path, onerror=_clear)
 TIMEOUT = 3600
 BATCH = 200
 HEAD = 16
@@ -392,6 +412,22 @@ def make_folder(ws, relative, tool):
 
 def alive(pid):
     """True unless no process has this pid."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return ctypes.get_last_error() == 5
+        try:
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == 259
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -407,7 +443,7 @@ def sweep(scratch):
         match = SESSION.fullmatch(name)
         path = os.path.join(scratch, name)
         if match and os.path.isdir(path) and not os.path.islink(path) and not alive(int(match.group(1))):
-            shutil.rmtree(path, ignore_errors=True)
+            _rmtree(path)
 
 
 @contextlib.contextmanager
@@ -424,14 +460,14 @@ def session(ws, tool):
     try:
         yield folder
     finally:
-        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        _block_signals(True)
         try:
-            shutil.rmtree(folder, ignore_errors=True)
+            _rmtree(folder)
             if os.path.exists(folder):
                 print("Also: %s was not removed. Why: a file in it could not be deleted. Next: remove it yourself"
                       % folder, file=sys.stderr)
         finally:
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+            _block_signals(False)
 
 
 class Stopped(BaseException):
@@ -449,11 +485,11 @@ def stop(signum, frame):
 @contextlib.contextmanager
 def held():
     """Hold SIGTERM and SIGHUP while outputs are published; one that came meanwhile acts after."""
-    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+    _block_signals(True)
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+        _block_signals(False)
 
 
 
@@ -748,6 +784,11 @@ def unplace(ws, exports, placed):
                       "remove the link, remove the exports this run left in the folder %s was before, and run this "
                       "again" % exports)
     for path in placed:
+        if os.name == "nt":
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
         os.remove(path)
 
 
@@ -770,7 +811,21 @@ def claim(ws, made, extension, record, exports, records):
                     os.link(path, target)
                     placed.append(target)
                 inside(ws, records, "export.py")
-                os.link(scratch_record, os.path.join(ws, records, "export-v%d.tsv" % number))
+                record_path = os.path.join(ws, records, "export-v%d.tsv" % number)
+                os.link(scratch_record, record_path)
+                if os.name == "nt":
+                    for _, src_path in made:
+                        try:
+                            os.remove(src_path)
+                        except OSError:
+                            pass
+                    try:
+                        os.remove(scratch_record)
+                    except OSError:
+                        pass
+                    for target in placed:
+                        os.chmod(target, 0o444)
+                    os.chmod(record_path, 0o444)
                 return number
             except FileExistsError:
                 unplace(ws, exports, placed)
@@ -821,19 +876,21 @@ def export(argv):
         for job in work:
             made.append((job,) + make_one(ffmpeg, exiftool, folder, job, tags[job["source"]], tags[job["original"]],
                                           spec))
-        for _, path, _, _, _ in made:
-            os.chmod(path, 0o444)
+        if os.name != "nt":
+            for _, path, _, _, _ in made:
+                os.chmod(path, 0o444)
         digests = {job["id"]: sha256_file(path) for job, path, _, _, _ in made}
 
         def record(number):
             path = os.path.join(folder, "export-v%d.tsv" % number)
-            with open(path, "x", encoding="utf-8") as handle:
+            with open(path, "x", encoding="utf-8", newline="\n") as handle:
                 handle.write("# made from edits.md %s\n" % edits_sha + RECORD_HEADER + "".join(
                     "%s\texports/%s/%s-v%d.%s\t%d\t%s\t%d\t%s\n" % (job["id"], run, job["id"], number,
                                                                    spec["format"], size, digests[job["id"]], edge,
                                                                    source_digests[job["id"]])
                     for job, _, edge, size, _ in made))
-            os.chmod(path, 0o444)
+            if os.name != "nt":
+                os.chmod(path, 0o444)
             return path
 
         refuse_passed(ws, STAGE, run)

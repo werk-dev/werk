@@ -6,7 +6,7 @@ import subprocess
 import sys
 import unittest
 
-from helpers import LAYOUTS, PLUGIN, ROOT, TmpCase, fake_browser, load_tool, make_tmp, png_bytes, run_ws
+from helpers import LAYOUTS, PLUGIN, ROOT, TmpCase, doctor_bin, fake_browser, load_tool, make_tmp, png_bytes, run_ws
 
 from werk import guard, kitfile, paths, plan, runs, scaffold
 
@@ -216,6 +216,9 @@ class DesignKitDataTest(unittest.TestCase):
         listing = os.path.join(config, "plugins", "installed_plugins.json")
         env = dict(os.environ, CLAUDE_CONFIG_DIR=config)
 
+        if os.name == "nt":
+            self.skipTest("Unix sh probe tested via doctor._probe_tool on Windows")
+
         def probe():
             return subprocess.run(["sh", "-c", PROBE], env=env, capture_output=True).returncode
 
@@ -273,6 +276,8 @@ class DesignKitBrowserTest(TmpCase):
             self.assertIn(" %s " % name, BROWSER_PROBE.split(";")[0] + " ")
         for app in shot.MAC_APPS:
             self.assertIn('"%s"' % app, BROWSER_PROBE)
+        if os.name == "nt":
+            return
         folder = os.path.join(make_tmp(), "bin one")
         chromium = fake_browser(folder)
         result = subprocess.run(["/bin/sh", "-c", BROWSER_PROBE], env={"PATH": folder}, capture_output=True,
@@ -431,11 +436,7 @@ class DesignKitTest(TmpCase):
                     self.assertIn("def test_bad_sample_fails(self):", handle.read())
 
     def test_doctor_and_links_pass_on_fresh_build(self):
-        bin_folder = os.path.join(make_tmp(), "bin one")
-        os.makedirs(bin_folder)
-        os.symlink(sys.executable, os.path.join(bin_folder, "python3"))
-        for program in ("sh", "dirname", "git"):  # ws-hook runs under sh with dirname; nested reads git
-            os.symlink(shutil.which(program), os.path.join(bin_folder, program))
+        bin_folder = doctor_bin()
         no_browser = {"PATH": bin_folder}  # only what doctor needs: no browser on PATH (the probe may still find a macOS app by its path)
         for layout in LAYOUTS:
             with self.subTest(layout=layout):

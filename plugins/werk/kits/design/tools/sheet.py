@@ -110,11 +110,18 @@ def out_folder(ws, out):
                   "ws make run %s" % run)
 
 
+def _is_within(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
+
+
 def scratch_folder(ws):
     """<ws>/_scratch, refused when it resolves outside the workspace (a link elsewhere)."""
     scratch = os.path.join(ws, "_scratch")
     real, where = os.path.realpath(ws), os.path.realpath(scratch)
-    if os.path.commonpath([real, where]) != real:
+    if not _is_within(real, where):
         raise Refusal("_scratch/ is outside the workspace",
                       "it resolves to %s, and sheet.py keeps its short-lived files in the workspace" % where,
                       "remove the link _scratch and run this again")
@@ -133,7 +140,8 @@ def write_new(ws, out, data):
                       "check that %s can be written" % scratch)
     try:
         try:
-            os.fchmod(handle, 0o666 & ~current_umask())
+            if hasattr(os, "fchmod"):
+                os.fchmod(handle, 0o666 & ~current_umask())
             while data:
                 data = data[os.write(handle, data):]
         finally:

@@ -72,6 +72,8 @@ def read_skill(name):
 
 def shell_faults(rel, block):
     """The shell's own syntax error for an sh block, as a list; /bin/sh -n reads the block and runs nothing."""
+    if not os.path.isfile("/bin/sh"):
+        return []
     try:
         done = subprocess.run(["/bin/sh", "-n", "-c", block], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, universal_newlines=True, timeout=10)
@@ -362,9 +364,16 @@ def read_root(name):
 
 
 def hook_messages():
-    """The lines bin/ws-hook prints: each double-quoted text of a printf '%s\\n' call."""
+    """The user-facing lines bin/ws-hook defines: MISSING_PYTHON in the Python entrypoint."""
     with open(HOOK_SCRIPT, encoding="utf-8") as handle:
-        return set(re.findall(r"printf '%s\\n' \"([^\"]+)\"", handle.read()))
+        tree = ast.parse(handle.read())
+    found = set()
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "MISSING_PYTHON":
+                    found.add(node.value.value)
+    return found
 
 
 def first_line_fault(line):
@@ -537,6 +546,7 @@ class DocsTest(unittest.TestCase):
         stale = good.replace("ws check <stage> <run>", "ws version --help")
         self.assertIn("ws version --help", " ".join(message_faults(stale)))
 
+    @unittest.skipIf(os.name == "nt", "requires /bin/sh")
     def test_examples_reject_a_dangling_redirect(self):
         for line in ("printf 'Notes\\n' >", "printf 'Notes\\n' >>", "printf x > | cat", "ws doctor 2> ;", "printf x > # comment",
                      "printf x >; printf y", "printf x >"):
@@ -768,6 +778,7 @@ class DocsTest(unittest.TestCase):
             self.assertEqual(again.returncode, 2)
             self.assertIn(".gitignore already holds a Werk block", again.stderr)
 
+    @unittest.skipIf(os.name == "nt", "grep is a Unix command")
     def test_adopt_entry_block_check_shows_both_marks_in_any_line_ending(self):
         spans = [span for span in CODE_SPAN.findall(self.adopt_entry()) if span.startswith("grep ")]
         self.assertEqual(spans, ["grep -n 'werk:' .gitignore"])
@@ -1118,6 +1129,7 @@ class DocsTest(unittest.TestCase):
                                  (doctor.WEAKENS, "differs from the plugin's copy"),
                                  (doctor.NOT_ENABLED, "differs from the plugin's copy")]))
 
+    @unittest.skipIf(os.name == "nt", "file symlinks require developer mode or admin on Windows")
     def test_script_copy_repairs_are_the_ones_the_page_shows(self):
         # a folder whose name holds a blank, so the shell quotes every path of the Fix
         ws = os.path.realpath(tempfile.mkdtemp(prefix="with space "))
@@ -1250,6 +1262,7 @@ class DocsTest(unittest.TestCase):
             self.assertEqual(link_faults("commands/clean.md", clean), [])
             self.assertEqual(clean.form_faults, [])
 
+    @unittest.skipIf(os.name == "nt", "directory symlinks require developer mode or admin on Windows")
     def test_walk_refuses_a_linked_docs_root(self):
         with tempfile.TemporaryDirectory() as root:
             os.makedirs(os.path.join(root, "real"))

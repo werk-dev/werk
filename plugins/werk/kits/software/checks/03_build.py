@@ -117,7 +117,10 @@ def main():
     root = session_root(ws)
     first = None
     for name, command in checks:
-        code = subprocess.run(["sh", "-c", command], cwd=root).returncode
+        if os.name == "nt":
+            code = subprocess.run(command, shell=True, cwd=root).returncode
+        else:
+            code = subprocess.run(["sh", "-c", command], cwd=root).returncode
         if code == 0:
             say("%s: pass" % name)
         else:

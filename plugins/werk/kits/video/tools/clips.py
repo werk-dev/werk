@@ -25,7 +25,27 @@ from fractions import Fraction
 USAGE = "python3 -I _tools/clips.py RUN [FOLDER]"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SESSION = re.compile(r"[a-z]+-([0-9]+)-[A-Za-z0-9_]+")
-SIGNALS = {signal.SIGTERM, signal.SIGHUP}
+SIGNALS = {sig for name in ("SIGTERM", "SIGHUP") for sig in (getattr(signal, name, None),) if sig is not None}
+
+
+def _block_signals(block):
+    if hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_BLOCK if block else signal.SIG_UNBLOCK, SIGNALS)
+
+
+def _rmtree(path):
+    if not os.path.exists(path):
+        return
+    def _clear(func, target, _exc):
+        try:
+            os.chmod(target, 0o600)
+            func(target)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear)
+    else:
+        shutil.rmtree(path, onerror=_clear)
 TIMEOUT = 3600
 FRAME_WIDTH = 320
 MOST_CLIPS = 300
@@ -118,6 +138,22 @@ def scratch_folder(ws, tool):
 
 def alive(pid):
     """True unless no process has this pid."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return ctypes.get_last_error() == 5
+        try:
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == 259
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -133,7 +169,7 @@ def sweep(scratch):
         match = SESSION.fullmatch(name)
         path = os.path.join(scratch, name)
         if match and os.path.isdir(path) and not os.path.islink(path) and not alive(int(match.group(1))):
-            shutil.rmtree(path, ignore_errors=True)
+            _rmtree(path)
 
 
 @contextlib.contextmanager
@@ -147,14 +183,14 @@ def session(ws, tool):
     try:
         yield folder
     finally:
-        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        _block_signals(True)
         try:
-            shutil.rmtree(folder, ignore_errors=True)
+            _rmtree(folder)
             if os.path.exists(folder):
                 print("Also: %s was not removed. Why: a file in it could not be deleted. Next: remove it yourself"
                       % folder, file=sys.stderr)
         finally:
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+            _block_signals(False)
 
 
 class Stopped(BaseException):
@@ -179,11 +215,11 @@ def seek_text(value):
 @contextlib.contextmanager
 def held():
     """Hold SIGTERM and SIGHUP while both outputs are published; one that came meanwhile acts after."""
-    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+    _block_signals(True)
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+        _block_signals(False)
 
 
 def find(program, why):

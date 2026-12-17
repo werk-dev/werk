@@ -26,13 +26,44 @@ _made = []
 def run_ws(args, cwd, stdin="", env=None):
     """Run ws; env, when given, is merged over os.environ."""
     return subprocess.run(
-        [sys.executable, "-I", os.path.join(PLUGIN, "bin", "ws")] + list(args),
+        [sys.executable, "-I", "-B", os.path.join(PLUGIN, "bin", "ws")] + list(args),
         cwd=cwd,
         input=stdin,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         env=None if env is None else dict(os.environ, **env),
     )
+
+
+def safe_rmtree(path):
+    """Remove path recursively, clearing read-only attributes on Windows and avoiding Python 3.12+ warnings."""
+    if not os.path.lexists(path):
+        return
+
+    def _clear(func, target, _exc):
+        try:
+            os.chmod(target, 0o700)
+            func(target)
+        except OSError:
+            pass
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear)
+    else:
+        shutil.rmtree(path, onerror=_clear)
+
+
+def make_dir_link(target, link_path):
+    """Link a directory: symlink on POSIX; symlink or NTFS junction (no admin needed) on Windows."""
+    if os.name != "nt":
+        os.symlink(target, link_path)
+        return
+    try:
+        os.symlink(target, link_path, target_is_directory=True)
+    except OSError:
+        subprocess.run(["cmd", "/c", "mklink", "/J", link_path, target], check=True, capture_output=True)
 
 
 def make_tmp():
@@ -90,7 +121,7 @@ def make_workspace(layout, stages=("01_spec", "02_plan"), run_folders=True, prot
 class TmpCase(unittest.TestCase):
     def tearDown(self):
         while _made:
-            shutil.rmtree(_made[-1])
+            safe_rmtree(_made[-1])
             _made.pop()
 
 
@@ -202,6 +233,11 @@ def fake_browser(folder, name="chromium"):
     script = os.path.join(folder, name + ".py")
     with open(script, "w", encoding="utf-8") as handle:
         handle.write(_FAKE_BROWSER % os.path.dirname(os.path.realpath(__file__)))
+    if os.name == "nt":
+        path = os.path.join(folder, name + ".cmd")
+        with open(path, "w", encoding="utf-8", newline="\r\n") as handle:
+            handle.write('@echo off\n"%s" -I "%s" %%*\n' % (sys.executable, script))
+        return path
     path = os.path.join(folder, name)
     with open(path, "w", encoding="utf-8") as handle:
         handle.write("#!/bin/sh\nexec %s -I %s \"$@\"\n" % (shlex.quote(sys.executable), shlex.quote(script)))
@@ -660,11 +696,16 @@ def fake_media_tools(folder):
     with open(script, "w", encoding="utf-8") as handle:
         handle.write(_FAKE_MEDIA % os.path.dirname(os.path.realpath(__file__)))
     for program in ("ffmpeg", "ffprobe", "exiftool"):
-        path = os.path.join(folder, program)
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write("#!/bin/sh\nexec %s -I %s %s \"$@\"\n" % (
-                shlex.quote(sys.executable), shlex.quote(script), program))
-        os.chmod(path, 0o755)
+        if os.name == "nt":
+            path = os.path.join(folder, program + ".cmd")
+            with open(path, "w", encoding="utf-8", newline="\r\n") as handle:
+                handle.write('@echo off\n"%s" -I "%s" %s %%*\n' % (sys.executable, script, program))
+        else:
+            path = os.path.join(folder, program)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\nexec %s -I %s %s \"$@\"\n" % (
+                    shlex.quote(sys.executable), shlex.quote(script), program))
+            os.chmod(path, 0o755)
     return folder
 
 
@@ -684,7 +725,7 @@ def sample_media(sample, ws):
             with open(path, "wb") as handle:
                 handle.write(info["text"].encode("utf-8") if kind == "text" else fake_media(kind, **info))
     os.makedirs(outside, exist_ok=True)
-    os.symlink(outside, os.path.join(ws, listing["link"]))
+    make_dir_link(outside, os.path.join(ws, listing["link"]))
     return outside
 
 
@@ -731,6 +772,12 @@ def doctor_bin():
     """A folder holding only what ws doctor needs besides the kit's programs: python3, sh, dirname and git."""
     folder = os.path.join(make_tmp(), "bin one")
     os.makedirs(folder)
+    if os.name == "nt":
+        for name, target in (("python", sys.executable), ("python3", sys.executable), ("git", shutil.which("git"))):
+            if target:
+                with open(os.path.join(folder, name + ".cmd"), "w", encoding="utf-8", newline="\r\n") as handle:
+                    handle.write('@echo off\n"%s" %%*\n' % target)
+        return folder
     os.symlink(sys.executable, os.path.join(folder, "python3"))
     for program in ("sh", "dirname", "git"):
         os.symlink(shutil.which(program), os.path.join(folder, program))

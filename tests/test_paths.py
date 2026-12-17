@@ -1,8 +1,11 @@
 import json
 import os
+import sys
+import types
 import unittest
+from unittest import mock
 
-from helpers import TmpCase, make_tmp, make_workspace
+from helpers import TmpCase, make_dir_link, make_tmp, make_workspace
 from werk import paths
 
 
@@ -51,7 +54,7 @@ class FindWorkspaceTest(TmpCase):
         ws, root, sub = make_workspace("nested")
         real = os.path.join(root, "real werk")
         os.rename(ws, real)
-        os.symlink(real, ws)
+        make_dir_link(real, ws)
         from_root = paths.find_workspace(root)
         from_inside = paths.find_workspace(os.path.join(ws, "stages"))
         self.assertEqual(from_root, from_inside)
@@ -181,6 +184,26 @@ class FailAndKitTest(unittest.TestCase):
         self.assertIn("blank", message)
         self.assertIn("Next: ws new <plan file>", message)
         self.assertTrue(message.endswith('Next: ws new <plan file>, after you set "kit" to one of them'))
+
+
+    def test_is_relative_path_rejects_windows_absolute_and_parent(self):
+        for bad in (r"C:\footage", "D:footage", r"\footage", r"a\..\b", "/etc"):
+            self.assertFalse(paths.is_relative_path(bad), bad)
+        for good in ("footage", "footage/", "a/b", r"a\b"):
+            self.assertTrue(paths.is_relative_path(good), good)
+
+    def test_locked_uses_msvcrt_when_fcntl_absent(self):
+        calls = []
+        fake_msvcrt = types.SimpleNamespace(
+            LK_LOCK=1,
+            LK_UNLCK=0,
+            locking=lambda fd, mode, nbytes: calls.append((mode, nbytes)),
+        )
+        folder = make_tmp()
+        with mock.patch.dict(sys.modules, {"fcntl": None, "msvcrt": fake_msvcrt}):
+            with paths.locked(folder, required=True):
+                self.assertEqual(calls, [(1, 1)])
+        self.assertEqual(calls, [(1, 1), (0, 1)])
 
 
 if __name__ == "__main__":

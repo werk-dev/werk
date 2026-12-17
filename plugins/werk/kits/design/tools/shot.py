@@ -25,8 +25,14 @@ import urllib.request
 from typing import Optional
 
 PATH_NAMES = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome")
+WIN_PATH_NAMES = ("msedge",)
 MAC_APPS = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
             "/Applications/Chromium.app/Contents/MacOS/Chromium")
+WIN_APP_RELS = (
+    ("Google", "Chrome", "Application", "chrome.exe"),
+    ("Chromium", "Application", "chrome.exe"),
+    ("Microsoft", "Edge", "Application", "msedge.exe"),
+)
 TIMEOUT = 60
 HEIGHTS = {390: 844, 1280: 800}
 DEFAULT_HEIGHT = 800
@@ -47,9 +53,22 @@ class Refusal(Exception):
         self.code = code
 
 
-def find_browser(environ, apps=MAC_APPS, platform=sys.platform):
-    # type: (dict, tuple, str) -> tuple
-    """(path or None, why): WERK_BROWSER first, then PATH_NAMES on PATH, then on darwin the first of apps."""
+def windows_apps(environ):
+    # type: (dict) -> tuple
+    """Standard Chrome, Chromium and Microsoft Edge paths on Windows."""
+    roots = []
+    for key, fallback in (("PROGRAMFILES", r"C:\Program Files"),
+                          ("PROGRAMFILES(X86)", r"C:\Program Files (x86)"),
+                          ("LOCALAPPDATA", "")):
+        root = environ.get(key) or fallback
+        if root and root not in roots:
+            roots.append(root)
+    return tuple(os.path.join(root, *rel) for rel in WIN_APP_RELS for root in roots)
+
+
+def find_browser(environ, apps=None, platform=sys.platform):
+    # type: (dict, Optional[tuple], str) -> tuple
+    """(path or None, why): WERK_BROWSER first, then PATH_NAMES on PATH, then platform app paths."""
     if "WERK_BROWSER" in environ:
         named = environ["WERK_BROWSER"]
         if not named:
@@ -59,15 +78,23 @@ def find_browser(environ, apps=MAC_APPS, platform=sys.platform):
             raise Refusal("WERK_BROWSER names no program", "nothing runs as %s" % named,
                           "set WERK_BROWSER to a browser path, or unset it")
         return path, "WERK_BROWSER names it"
-    for name in PATH_NAMES:
+    names = PATH_NAMES + (WIN_PATH_NAMES if platform.startswith("win") else ())
+    for name in names:
         path = shutil.which(name, path=environ.get("PATH"))
         if path:
             return path, "%s is on PATH" % name
     if platform == "darwin":
-        for app in apps:
+        candidates = MAC_APPS if apps is None else apps
+        for app in candidates:
             if os.path.isfile(app):
                 return app, "it is installed as an app"
         return None, "none of %s is on PATH and no Chrome or Chromium app is installed" % ", ".join(PATH_NAMES)
+    if platform.startswith("win"):
+        candidates = windows_apps(environ) if apps is None else apps
+        for app in candidates:
+            if os.path.isfile(app):
+                return app, "it is installed as an app"
+        return None, "none of %s is on PATH and no Chrome, Chromium or Edge app is installed" % ", ".join(names)
     return None, "none of %s is on PATH" % ", ".join(PATH_NAMES)
 
 
@@ -156,11 +183,18 @@ def ask_page(url, width, out):
                       % (" (%s)" % location if location else "", out[:-len(".png")]), code=3)
 
 
+def _is_within(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
+
+
 def scratch_folder(ws):
     """<ws>/_scratch, refused when it resolves outside the workspace (a link elsewhere)."""
     scratch = os.path.join(ws, "_scratch")
     real, where = os.path.realpath(ws), os.path.realpath(scratch)
-    if os.path.commonpath([real, where]) != real:
+    if not _is_within(real, where):
         raise Refusal("_scratch/ is outside the workspace",
                       "it resolves to %s, and shot.py keeps its short-lived files in the workspace" % where,
                       "remove the link _scratch and run this again")
@@ -170,7 +204,7 @@ def scratch_folder(ws):
 def inside(ws, page, width, out):
     """Refuse an OUT outside the workspace folder, links resolved."""
     real = os.path.realpath(ws)
-    if os.path.commonpath([real, os.path.realpath(os.path.abspath(out))]) != real:
+    if not _is_within(real, os.path.realpath(os.path.abspath(out))):
         name = os.path.basename(out)[:-len("-%d.png" % width)]
         raise Refusal("OUT is outside the workspace",
                       "a screenshot lives in a run folder, and a trial shot in _scratch/",

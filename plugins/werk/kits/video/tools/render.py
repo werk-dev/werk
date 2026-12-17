@@ -27,7 +27,27 @@ from typing import Optional
 USAGE = "python3 -I _tools/render.py draft|full RUN"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SESSION = re.compile(r"[a-z]+-([0-9]+)-[A-Za-z0-9_]+")
-SIGNALS = {signal.SIGTERM, signal.SIGHUP}
+SIGNALS = {sig for name in ("SIGTERM", "SIGHUP") for sig in (getattr(signal, name, None),) if sig is not None}
+
+
+def _block_signals(block):
+    if hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_BLOCK if block else signal.SIG_UNBLOCK, SIGNALS)
+
+
+def _rmtree(path):
+    if not os.path.exists(path):
+        return
+    def _clear(func, target, _exc):
+        try:
+            os.chmod(target, 0o600)
+            func(target)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear)
+    else:
+        shutil.rmtree(path, onerror=_clear)
 TIMEOUT = 3600
 DRAFT_LONG_SIDE = 640
 PEAK_MARGIN = Fraction(3, 2)  # AAC at 48 kHz raises the true peak, so loudnorm aims this far under the row
@@ -301,6 +321,22 @@ def scratch_folder(ws, tool):
 
 def alive(pid):
     """True unless no process has this pid."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return ctypes.get_last_error() == 5
+        try:
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == 259
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -316,7 +352,7 @@ def sweep(scratch):
         match = SESSION.fullmatch(name)
         path = os.path.join(scratch, name)
         if match and os.path.isdir(path) and not os.path.islink(path) and not alive(int(match.group(1))):
-            shutil.rmtree(path, ignore_errors=True)
+            _rmtree(path)
 
 
 @contextlib.contextmanager
@@ -330,14 +366,14 @@ def session(ws, tool):
     try:
         yield folder
     finally:
-        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        _block_signals(True)
         try:
-            shutil.rmtree(folder, ignore_errors=True)
+            _rmtree(folder)
             if os.path.exists(folder):
                 print("Also: %s was not removed. Why: a file in it could not be deleted. Next: remove it yourself"
                       % folder, file=sys.stderr)
         finally:
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+            _block_signals(False)
 
 
 class Stopped(BaseException):
@@ -560,7 +596,8 @@ def claim(ws, video, record, renders, name, records, prefix):
     checked inside it right before each claim. Both are read only before they appear, and SIGTERM and SIGHUP
     are held while the pair is published. A number taken meanwhile moves on to the next, CLAIM_TRIES times;
     a failure after the media claim removes what this run claimed. Returns N."""
-    os.chmod(video, 0o444)
+    if os.name != "nt":
+        os.chmod(video, 0o444)
     number = 1 + max(versions(os.path.join(ws, renders), name, "mp4")
                      + versions(os.path.join(ws, records), prefix, "md") + [0])
     for _ in range(CLAIM_TRIES):
@@ -573,14 +610,36 @@ def claim(ws, video, record, renders, name, records, prefix):
             except FileExistsError:
                 number += 1
                 continue
+            record_path = os.path.join(ws, records, "%s-v%d.md" % (prefix, number))
             try:
                 inside(ws, records, "render.py")
-                os.link(scratch_record, os.path.join(ws, records, "%s-v%d.md" % (prefix, number)))
+                os.link(scratch_record, record_path)
+                if os.name == "nt":
+                    try:
+                        os.remove(video)
+                    except OSError:
+                        pass
+                    try:
+                        os.remove(scratch_record)
+                    except OSError:
+                        pass
+                    os.chmod(path, 0o444)
+                    os.chmod(record_path, 0o444)
                 return number
             except FileExistsError:
+                if os.name == "nt":
+                    try:
+                        os.chmod(path, 0o600)
+                    except OSError:
+                        pass
                 os.remove(path)
                 number += 1
             except BaseException:
+                if os.name == "nt":
+                    try:
+                        os.chmod(path, 0o600)
+                    except OSError:
+                        pass
                 os.remove(path)
                 raise
     raise Refusal("No free version number", "another render took %d numbers while this one ran" % CLAIM_TRIES,
@@ -590,11 +649,11 @@ def claim(ws, video, record, renders, name, records, prefix):
 @contextlib.contextmanager
 def held():
     """Hold SIGTERM and SIGHUP while both outputs are published; one that came meanwhile acts after."""
-    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+    _block_signals(True)
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+        _block_signals(False)
 
 
 def sha256_file(path):
@@ -637,13 +696,14 @@ def render(argv):
 
         def record(number):
             path = os.path.join(folder, "%s-v%d.md" % (prefix, number))
-            with open(path, "x", encoding="utf-8") as handle:
+            with open(path, "x", encoding="utf-8", newline="\n") as handle:
                 handle.write("".join([
                     "# %s v%d of %s\n\n" % (prefix, number, run),
                     "- file: renders/%s/%s-v%d.mp4\n" % (run, name, number), "- sha256: %s\n" % digest,
                     "- shots sha256: %s\n" % shots_sha, "- frames: %d\n" % frames, "- size: %d by %d\n" % size,
                     "- fps: %s\n" % fraction_text(row["fps"]), "- sound: %s\n" % (brief["sound"] or "silent")]))
-            os.chmod(path, 0o444)
+            if os.name != "nt":
+                os.chmod(path, 0o444)
             return path
 
         for made, relative in ((records, "stages/%s/output/%s" % (stage, run)), (renders, "renders/%s" % run)):

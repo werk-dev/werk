@@ -147,6 +147,7 @@ class CheckTest(TmpCase):
         os.chmod(folder, 0)
         return folder
 
+    @unittest.skipIf(os.name == "nt", "POSIX directory chmod permissions")
     def test_unreadable_checks_folder_in_brief_counts_as_no_script(self):
         from werk import brief
 
@@ -157,6 +158,7 @@ class CheckTest(TmpCase):
         finally:
             os.chmod(folder, 0o755)
 
+    @unittest.skipIf(os.name == "nt", "POSIX directory chmod permissions")
     def test_unreadable_checks_folder_refused_at_command_line(self):
         folder = self.lock_checks()
         try:
@@ -410,6 +412,7 @@ class CheckTest(TmpCase):
 
     # --- final review fixes --------------------------------------------------
 
+    @unittest.skipIf(os.name == "nt", "uses fcntl.flock")
     def test_verdict_needs_the_lock(self):
         import fcntl
 
@@ -423,6 +426,7 @@ class CheckTest(TmpCase):
             self.assertFalse(os.path.exists(os.path.join(self.run_dir, "check.md")), kwargs)
         self.assertTrue(err.endswith("Next: ws check 01_spec alpha --pass 'looks right'\n"), err)
 
+    @unittest.skipIf(os.name == "nt", "uses fcntl.flock")
     def test_lock_refusal_comes_after_the_scripts_ran(self):
         # docs/troubleshooting.md and docs/commands/check.md say so: a retry runs the scripts again
         import fcntl
@@ -467,7 +471,7 @@ class CheckTest(TmpCase):
                 self.assertTrue(r.stderr.endswith(". Next: ws doctor\n"), r.stderr)
             self.assertFalse(os.path.exists(os.path.join(self.run_dir, "check.md")))
 
-    @unittest.skipIf(os.geteuid() == 0, "root lists every folder")
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "requires POSIX non-root chmod")
     def test_folder_that_cannot_be_listed_is_a_message(self):
         output = os.path.join(self.ws, "stages", "01_spec", "output")
         os.chmod(output, 0)
@@ -479,6 +483,7 @@ class CheckTest(TmpCase):
         self.assertRegex(r.stderr, r"^ws check could not finish\. Why: PermissionError: .+\. Next: ws doctor\n$")
         self.assertNotIn("Traceback", r.stderr)
 
+    @unittest.skipIf(os.name == "nt", "tests sh quoting and execution")
     def test_printed_commands_are_safe_to_paste(self):
         """A run folder named like shell code: every printed command runs as one argument."""
         name = "a b; touch pwned"

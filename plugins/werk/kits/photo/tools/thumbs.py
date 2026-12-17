@@ -28,7 +28,27 @@ from typing import Optional
 USAGE = "python3 -I _tools/thumbs.py RUN"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SESSION = re.compile(r"[a-z]+-([0-9]+)-[A-Za-z0-9_]+")
-SIGNALS = {signal.SIGTERM, signal.SIGHUP}
+SIGNALS = {sig for name in ("SIGTERM", "SIGHUP") for sig in (getattr(signal, name, None),) if sig is not None}
+
+
+def _block_signals(block):
+    if hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_BLOCK if block else signal.SIG_UNBLOCK, SIGNALS)
+
+
+def _rmtree(path):
+    if not os.path.exists(path):
+        return
+    def _clear(func, target, _exc):
+        try:
+            os.chmod(target, 0o600)
+            func(target)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear)
+    else:
+        shutil.rmtree(path, onerror=_clear)
 TIMEOUT = 3600
 BATCH = 200
 HEAD = 16
@@ -236,6 +256,22 @@ def make_folder(ws, relative, tool):
 
 def alive(pid):
     """True unless no process has this pid."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return ctypes.get_last_error() == 5
+        try:
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == 259
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -251,7 +287,7 @@ def sweep(scratch):
         match = SESSION.fullmatch(name)
         path = os.path.join(scratch, name)
         if match and os.path.isdir(path) and not os.path.islink(path) and not alive(int(match.group(1))):
-            shutil.rmtree(path, ignore_errors=True)
+            _rmtree(path)
 
 
 @contextlib.contextmanager
@@ -268,14 +304,14 @@ def session(ws, tool):
     try:
         yield folder
     finally:
-        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        _block_signals(True)
         try:
-            shutil.rmtree(folder, ignore_errors=True)
+            _rmtree(folder)
             if os.path.exists(folder):
                 print("Also: %s was not removed. Why: a file in it could not be deleted. Next: remove it yourself"
                       % folder, file=sys.stderr)
         finally:
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+            _block_signals(False)
 
 
 class Stopped(BaseException):
@@ -293,11 +329,11 @@ def stop(signum, frame):
 @contextlib.contextmanager
 def held():
     """Hold SIGTERM and SIGHUP while outputs are published; one that came meanwhile acts after."""
-    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+    _block_signals(True)
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+        _block_signals(False)
 
 
 
@@ -449,12 +485,20 @@ def make_thumb(ffmpeg, exiftool, folder, ident, path, shown, tags, again):
 def publish_thumb(ws, thumbs_folder, made, thumb):
     """Link the finished thumbnail into the thumbnails folder, checked inside the workspace right before, with
     SIGTERM and SIGHUP held; one already there is kept."""
-    os.chmod(made, 0o444)
+    if os.name != "nt":
+        os.chmod(made, 0o444)
     make_folder(ws, thumbs_folder, "thumbs.py")
+    target = os.path.join(ws, thumbs_folder, thumb)
     with held():
         inside(ws, thumbs_folder, "thumbs.py")
         try:
-            os.link(made, os.path.join(ws, thumbs_folder, thumb))
+            os.link(made, target)
+            if os.name == "nt":
+                try:
+                    os.remove(made)
+                except OSError:
+                    pass
+                os.chmod(target, 0o444)
         except FileExistsError:
             pass
 
@@ -462,12 +506,20 @@ def publish_thumb(ws, thumbs_folder, made, thumb):
 def place_sheet(ws, run, cull, sheet):
     """Claim the finished sheet.tsv in the run folder cull by a link, checked inside the workspace right before,
     with SIGTERM and SIGHUP held; never over a sheet."""
-    os.chmod(sheet, 0o444)
+    if os.name != "nt":
+        os.chmod(sheet, 0o444)
     make_folder(ws, cull, "thumbs.py")
+    target = os.path.join(ws, cull, "sheet.tsv")
     with held():
         inside(ws, cull, "thumbs.py")
         try:
-            os.link(sheet, os.path.join(ws, cull, "sheet.tsv"))
+            os.link(sheet, target)
+            if os.name == "nt":
+                try:
+                    os.remove(sheet)
+                except OSError:
+                    pass
+                os.chmod(target, 0o444)
         except FileExistsError:
             refuse_old(ws, run)
 

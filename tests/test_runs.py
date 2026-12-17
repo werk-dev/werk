@@ -191,6 +191,7 @@ class ReviewFixTest(TmpCase):
         ws, _, _ = make_workspace("root")
         self.assertEqual(runs.verdict_why(ws, "01_spec", "r"), "")
 
+    @unittest.skipIf(os.name == "nt", "tests raw non-UTF-8 POSIX git branch output")
     def test_resolve_run_undecodable_branch_falls_back(self):
         ws, _, _ = make_workspace("nested")
         bin_dir = os.path.join(os.path.dirname(ws), "fake bin")
@@ -206,7 +207,7 @@ class ReviewFixTest(TmpCase):
 
 
 class UnreadableCheckTest(TmpCase):
-    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads any file")
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "requires POSIX non-root chmod")
     def test_unreadable_check_is_bad(self):
         ws = make_workspace("root")[0]
         _add_run(ws, "r")

@@ -8,7 +8,7 @@ from unittest import mock
 import contextlib
 import io
 
-from helpers import LAYOUTS, TmpCase, make_kits, make_tmp, run_ws
+from helpers import LAYOUTS, TmpCase, make_dir_link, make_kits, make_tmp, run_ws
 
 from werk import doctor, paths
 
@@ -274,6 +274,8 @@ class DoctorTest(TmpCase):
         self.assertEqual(run_ws(["new", "--adopt", "--dir", folder], cwd=folder).returncode, 0)
         lines = [line for line in self.doctor(folder).stdout.splitlines() if "_tools/" in line]
         self.assertEqual(len(lines), 2, lines)
+        if os.name == "nt":
+            return
         import subprocess
 
         for line in lines:
@@ -290,6 +292,8 @@ class DoctorTest(TmpCase):
         put(os.path.join(ws, "_tools", "index.py", "keep.txt"), "mine\n")
         text = self.has(ws, "weakens it", "_tools/index.py")
         self.assertNotIn("Traceback", self.doctor(ws).stderr)
+        if os.name == "nt":
+            return
         import subprocess
 
         command = text.split("Fix: ", 1)[1]
@@ -304,6 +308,8 @@ class DoctorTest(TmpCase):
         put(os.path.join(ws, "_tools", "index.py.old"), "older\n")
         text = self.has(ws, "weakens it", "_tools/index.py is not a file")
         self.assertIn("index.py.old-2", text)
+        if os.name == "nt":
+            return
         import subprocess
 
         self.assertEqual(subprocess.run(["sh", "-c", text.split("Fix: ", 1)[1]], cwd=ws).returncode, 0)
@@ -350,6 +356,8 @@ class DoctorTest(TmpCase):
         return subprocess.run(["sh", "-c", text.split("Fix: ", 1)[1]], cwd=cwd, capture_output=True, text=True)
 
     def test_copy_repair_never_overwrites_a_file_that_appeared(self):
+        if os.name == "nt":
+            self.skipTest("runs sh -c mv -n / cp -n repair command")
         ws, _ = fresh("root")
         target = os.path.join(ws, "_tools", "index.py")
         os.remove(target)
@@ -360,6 +368,8 @@ class DoctorTest(TmpCase):
             self.assertEqual(handle.read(), "mine\n")
 
     def test_copy_repair_never_overwrites_the_backup_name(self):
+        if os.name == "nt":
+            self.skipTest("runs sh -c mv -n / cp -n repair command")
         ws, _ = fresh("root")
         target = os.path.join(ws, "_tools", "index.py")
         put(target, "changed\n")
@@ -376,6 +386,8 @@ class DoctorTest(TmpCase):
             self.assertEqual(handle.read(), "changed\n")
 
     def test_copy_repair_moves_a_link_and_never_writes_through_it(self):
+        if os.name == "nt":
+            self.skipTest("file symlinks and sh -c repair command")
         ws, _ = fresh("root")
         outside = os.path.join(os.path.realpath(make_tmp()), "theirs.py")
         put(outside, "their file\n")
@@ -395,7 +407,7 @@ class DoctorTest(TmpCase):
 
     def test_guard_does_not_answer(self):
         silent = os.path.join(os.path.realpath(make_tmp()), "silent hook")
-        put(silent, "#!/bin/sh\nexit 0\n")
+        put(silent, "#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n")
         os.chmod(silent, 0o755)
         with mock.patch.object(doctor, "GUARD_HOOK", silent):
             self.each_layout(lambda ws, root: None, "weakens it", "guard")
@@ -450,6 +462,8 @@ class DoctorTest(TmpCase):
         line = [x for x in lines if "Claude Code loads" in x][0]
         self.assertTrue(line.startswith("[weakens it] "), line)
         command = line.split("Fix: ", 1)[1]
+        if os.name == "nt":
+            return
         import subprocess
 
         self.assertEqual(subprocess.run(["sh", "-c", command], cwd=root).returncode, 0)
@@ -554,6 +568,8 @@ class DoctorTest(TmpCase):
                     os.remove(os.path.join(ws, "_tools", "shot.py"))
                     text = self.has(ws, "weakens it", "_tools/shot.py is missing")
                     self.assertIn("cp -n ", text)
+                    if os.name == "nt":
+                        return
                     self.assertEqual(self.run_fix(text, ws).returncode, 0)
                     self.lacks(ws, "_tools/shot.py")
                     self.assertTrue(os.path.isfile(os.path.join(ws, "_tools", "shot.py")))
@@ -566,6 +582,8 @@ class DoctorTest(TmpCase):
             text = self.has(ws, "not enabled", "_tools/shot.py differs from the plugin's copy")
             self.assertIn("mv -n ", text)
             self.assertEqual(self.report(ws)[0], "Healthy.")
+            if os.name == "nt":
+                return
             self.assertEqual(self.run_fix(text, ws).returncode, 0)
             self.lacks(ws, "_tools/shot.py")
             self.assertTrue(os.path.isfile(os.path.join(ws, "_tools", "shot.py.old")))
@@ -666,7 +684,7 @@ class DoctorTest(TmpCase):
                     handle.write("\n")
                 outside = os.path.join(os.path.dirname(root), "outside clips")
                 put(os.path.join(outside, "notes.md"), "[a](gone.md)\n")
-                os.symlink(outside, os.path.join(ws, "footage"))
+                make_dir_link(outside, os.path.join(ws, "footage"))
                 result = self.doctor(ws)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(result.stdout.splitlines()[0], "Healthy.", result.stdout)

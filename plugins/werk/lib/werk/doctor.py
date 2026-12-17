@@ -1,7 +1,9 @@
 """ws doctor: a read-only health report. Each finding has a tag; each problem names one fix."""
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -51,7 +53,7 @@ def _run(args, cwd, stdin=None):
     """(exit code, stdout) or None when the program did not start or did not end in time."""
     try:
         result = subprocess.run(args, cwd=cwd, input=stdin, capture_output=True, text=True,
-                                timeout=TIMEOUT)
+                                encoding="utf-8", errors="replace", timeout=TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return None
     return result.returncode, result.stdout
@@ -258,7 +260,11 @@ def _root_context(ws):
 def _guard(ws):
     payload = {"hook_event_name": "PreToolUse", "tool_name": "Write", "cwd": ws,
                "tool_input": {"file_path": GUARD_PROBE, "content": ""}}
-    result = _run([GUARD_HOOK, "guard"], ws, json.dumps(payload))
+    if os.name == "nt" and not GUARD_HOOK.lower().endswith((".exe", ".cmd", ".bat")):
+        cmd = [sys.executable, "-I", "-B", GUARD_HOOK, "guard"]
+    else:
+        cmd = [GUARD_HOOK, "guard"]
+    result = _run(cmd, ws, json.dumps(payload))
     try:
         answer = json.loads(result[1])["hookSpecificOutput"]["permissionDecision"]
     except (TypeError, ValueError, KeyError, IndexError):
@@ -348,6 +354,55 @@ def _created_with(config):
                            % (config.get("created_with"), plugin_version()), UPGRADE_FIX))]
 
 
+_COMMAND_V = re.compile(r"^command -v ([A-Za-z0-9._-]+)$")
+
+
+def _windows_browser_found():
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "msedge"):
+        if shutil.which(name):
+            return True
+    roots = [os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")]
+    rels = (
+        os.path.join("Google", "Chrome", "Application", "chrome.exe"),
+        os.path.join("Chromium", "Application", "chrome.exe"),
+        os.path.join("Microsoft", "Edge", "Application", "msedge.exe"),
+    )
+    for root in roots:
+        if root:
+            for rel in rels:
+                if os.path.isfile(os.path.join(root, rel)):
+                    return True
+    return False
+
+
+def _probe_tool(ws, tool):
+    """Run a kit tool's probe and return (exit code, stdout) or None."""
+    probe = tool.get("probe", "false")
+    if os.name != "nt":
+        return _run(["sh", "-c", probe], ws)
+    parts = [part.strip() for part in probe.split("&&")]
+    if parts and all(_COMMAND_V.match(part) for part in parts):
+        for part in parts:
+            prog = _COMMAND_V.match(part).group(1)
+            found = shutil.which(prog)
+            if not found and prog == "python3":
+                found = shutil.which("python")
+            if not found:
+                return 1, ""
+        return 0, ""
+    if tool.get("name") == "browser" and "google-chrome" in probe:
+        return (0, "") if _windows_browser_found() else (1, "")
+    if "installed_plugins.json" in probe and "design@knowledge-work-plugins" in probe:
+        base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+        path = os.path.join(base, "plugins", "installed_plugins.json")
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                return (0, "") if '"design@knowledge-work-plugins"' in handle.read() else (1, "")
+        except OSError:
+            return 1, ""
+    return _run(["cmd", "/c", probe], ws)
+
+
 def _tools(ws, config):
     name = str(config.get("kit", "blank"))
     if name not in paths.kits():
@@ -363,7 +418,7 @@ def _tools(ws, config):
                              "update the werk plugin, then run ws doctor"))]
     problems = []
     for tool in kit.get("tools", []):
-        result = _run(["sh", "-c", tool.get("probe", "false")], ws)
+        result = _probe_tool(ws, tool)
         if result is not None and result[0] == 0:
             continue
         text = "%s is missing: %s" % (tool.get("name"), tool.get("reason", "the kit uses it"))

@@ -432,7 +432,11 @@ def listed_files(text, root):
             continue
         path = match.group(1).strip()
         real = os.path.realpath(os.path.join(root, path))
-        if os.path.isabs(path) or os.path.commonpath([real, real_root]) != real_root:
+        try:
+            inside_root = os.path.commonpath([real, real_root]) == real_root
+        except ValueError:
+            inside_root = False
+        if os.path.isabs(path) or not inside_root:
             return listed, "build.md: %s is outside the project" % path
         if not os.path.isfile(real):
             return listed, "build.md: %s does not exist" % path
