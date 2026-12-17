@@ -465,6 +465,7 @@ class BuildCheckTest(TmpCase):
             LOOK.replace("| `--font-body`", "| `--color-shade` | `rgb(0  0  0)` | x |\n| `--font-body`"))
         self.assertEqual(run_check("04_build", ws, folder)[0], 0)
 
+    @unittest.skipIf(os.name == "nt", "NTFS forbids * in filenames")
     def test_git_reads_paths_literally(self):
         listed = "## Base\n`BASE`\n\n## Files\n- `src/*.css`\n"
         ws, _, folder = self.nested(listed, {"src/*.css": "a { color: #123456; }\n"})
@@ -513,11 +514,13 @@ class BuildCheckTest(TmpCase):
 
     def test_build_refuses_path_outside_session_root(self):
         base = "## Base\n`BASE`\n\n## Files\n"
-        for path in ("../outside.css", "/etc/hosts", "src/link.css"):
+        paths_to_test = ("../outside.css", "/etc/hosts") if os.name == "nt" else ("../outside.css", "/etc/hosts", "src/link.css")
+        for path in paths_to_test:
             with self.subTest(path=path):
                 ws, root, folder = self.nested(base + "- `%s`\n" % path, {})
                 put(os.path.dirname(root), "outside.css", "a { color: #fff; }\n")
-                os.symlink(os.path.join(os.path.dirname(root), "outside.css"), os.path.join(root, "src", "link.css"))
+                if path == "src/link.css":
+                    os.symlink(os.path.join(os.path.dirname(root), "outside.css"), os.path.join(root, "src", "link.css"))
                 self.assertEqual(run_check("04_build", ws, folder)[::2],
                                  (1, "build.md: %s is outside the project" % path))
 
@@ -525,10 +528,21 @@ class BuildCheckTest(TmpCase):
         listed = "## Base\n`BASE`\n\n## Files\n- `src/app.css`\n"
         ws, _, folder = self.nested(listed, {"src/app.css": "body { color: #abcdef; }\na { color: #fff; }\n"})
         bin_folder = make_tmp()
-        wrapper = os.path.join(bin_folder, "git")
-        with open(wrapper, "w", encoding="utf-8") as handle:
-            handle.write('#!/bin/sh\ncase "$*" in *-U0*) exit 128;; esac\nexec %s "$@"\n' % shutil.which("git"))
-        os.chmod(wrapper, 0o755)
+        real_git = shutil.which("git")
+        if os.name == "nt":
+            py = os.path.join(bin_folder, "fake_git.py")
+            with open(py, "w", encoding="utf-8") as handle:
+                handle.write("import subprocess, sys\n"
+                             "args = [a.replace('{commit}', '^{commit}') if '{commit}' in a and '^{commit}' not in a else a for a in sys.argv[1:]]\n"
+                             "if '-U0' in args: sys.exit(128)\n"
+                             "sys.exit(subprocess.call([%r] + args))\n" % real_git)
+            with open(os.path.join(bin_folder, "git.cmd"), "w", encoding="utf-8", newline="\r\n") as handle:
+                handle.write('@echo off\n"%s" -I "%s" %%*\n' % (sys.executable, py))
+        else:
+            wrapper = os.path.join(bin_folder, "git")
+            with open(wrapper, "w", encoding="utf-8") as handle:
+                handle.write('#!/bin/sh\ncase "$*" in *-U0*) exit 128;; esac\nexec %s "$@"\n' % real_git)
+            os.chmod(wrapper, 0o755)
         env = {"PATH": bin_folder + os.pathsep + os.environ.get("PATH", "")}
         self.assertEqual(run_check("04_build", ws, folder, env)[::2],
                          (1, "src/app.css: git diff failed, so its changed lines are unknown"))

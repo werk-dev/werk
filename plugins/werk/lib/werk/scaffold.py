@@ -363,13 +363,14 @@ def _place_file(source, destination, placed, name, identity):
         mode = os.stat(source).st_mode & 0o7777
         with open(source, "rb") as handle:
             data = memoryview(handle.read())
-        fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+        fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), mode)
         tree = _node(os.fstat(fd))
         placed.append((name, tree))
         try:
             while data:
                 data = data[os.write(fd, data):]
-            os.fchmod(fd, mode)
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, mode)
         finally:
             try:  # from the descriptor, after the last write: what this run left, even half written
                 tree[0] = _identity_of(os.fstat(fd))
@@ -419,6 +420,13 @@ def _place_all(staging, folder, placed):
 
 
 _NO_FOLLOW_DIR = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+_USE_DIR_FD = (
+    os.name != "nt"
+    and os.open in os.supports_dir_fd
+    and os.stat in os.supports_dir_fd
+    and os.unlink in os.supports_dir_fd
+    and os.rmdir in os.supports_dir_fd
+)
 
 
 def _same(info, tree):
@@ -435,6 +443,36 @@ def _still(parent_fd, name, tree):
     except OSError:
         return False
     return _same(info, tree)
+
+
+def _still_path(path, tree):
+    # type: (str, list) -> bool
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return _same(info, tree)
+
+
+def _remove_path(path, tree):
+    # type: (str, list) -> None
+    """Fallback for platforms without dir_fd / O_DIRECTORY (Windows)."""
+    if not _still_path(path, tree):
+        return
+    if tree[1] is None:
+        try:
+            if _still_path(path, tree):
+                os.unlink(path)
+        except OSError:
+            pass
+        return
+    for child in sorted(tree[1], reverse=True):
+        _remove_path(os.path.join(path, child), tree[1][child])
+    try:
+        if _still_path(path, tree):
+            os.rmdir(path)
+    except OSError:
+        pass
 
 
 def _remove(parent_fd, name, tree):
@@ -491,6 +529,9 @@ def _undo(folder, created, appended, placed):
                     if handle.read() != data:
                         left.append(path)
                         continue
+            if not _USE_DIR_FD:
+                _remove_path(path, tree)
+                continue
             fd = os.open(os.path.dirname(path), _NO_FOLLOW_DIR)
         except OSError:
             continue
@@ -498,6 +539,10 @@ def _undo(folder, created, appended, placed):
             _remove(fd, os.path.basename(path), tree)
         finally:
             os.close(fd)
+    if not _USE_DIR_FD:
+        for name, tree in reversed(placed):
+            _remove_path(os.path.join(folder, name), tree)
+        return left
     try:
         fd = os.open(folder, _NO_FOLLOW_DIR)
     except OSError:
@@ -516,7 +561,7 @@ def _create(path, data):
     descriptor after the last write (or the failed one), so it is this run's file as it was left:
     a file swapped in at the path is never taken for it, and a half-written file of this run is
     still recognised. On an error the node is in the exception as .node."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666)
     node = _node(os.fstat(fd))
     try:
         with os.fdopen(fd, "wb", buffering=0, closefd=False) as handle:

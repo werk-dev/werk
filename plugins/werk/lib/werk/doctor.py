@@ -1,7 +1,9 @@
 """ws doctor: a read-only health report. Each finding has a tag; each problem names one fix."""
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -51,7 +53,7 @@ def _run(args, cwd, stdin=None):
     """(exit code, stdout) or None when the program did not start or did not end in time."""
     try:
         result = subprocess.run(args, cwd=cwd, input=stdin, capture_output=True, text=True,
-                                timeout=TIMEOUT)
+                                encoding="utf-8", errors="replace", timeout=TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return None
     return result.returncode, result.stdout
@@ -136,13 +138,24 @@ def _links(ws, config):
     return problems
 
 
-def _verdicts(ws):
+def _verdicts(ws, config=None):
     problems = []
-    for run in runs.runs(ws):
+    config = paths.load_config(ws) if config is None else config
+    digests, problem = runs.read_verdicts(ws)
+    if problem is not None:
+        problems.append((STOPS, _fix(
+            "_meta/verdicts.json is not usable (%s)" % problem,
+            "remove _meta/verdicts.json and record each verdict again with ws check")))
+    for run in runs.runs(ws, config):
         for stage in runs.stages(ws):
-            if runs.verdict(ws, stage, run) == "bad":
+            found = runs.verdict(ws, stage, run)
+            if found == "bad":
                 problems.append((STOPS, _fix(
                     "The verdict of %s%s has a first line that is neither \"pass\" nor \"fail: <why>\""
+                    % (stage, _shown(run)), _record_again(stage, run))))
+            elif found is not None and problem is None and runs.verdict_tampered(ws, stage, run, digests, config):
+                problems.append((STOPS, _fix(
+                    "The verdict of %s%s does not match its recorded digest"
                     % (stage, _shown(run)), _record_again(stage, run))))
     return problems
 
@@ -211,7 +224,7 @@ def _script_copy(ws, name, plugin_copy, differs):
     if data is None:
         return WEAKENS, _fix("%s is missing" % rel, "%s && %s" % (
             paths.command(["mkdir", "-p", os.path.dirname(copy)]), copy_in))
-    if data != original:
+    if data.replace(b"\r\n", b"\n") != original.replace(b"\r\n", b"\n"):
         return differs, move_aside("differs from the plugin's copy")
     return None
 
@@ -247,7 +260,11 @@ def _root_context(ws):
 def _guard(ws):
     payload = {"hook_event_name": "PreToolUse", "tool_name": "Write", "cwd": ws,
                "tool_input": {"file_path": GUARD_PROBE, "content": ""}}
-    result = _run([GUARD_HOOK, "guard"], ws, json.dumps(payload))
+    if os.name == "nt" and not GUARD_HOOK.lower().endswith((".exe", ".cmd", ".bat")):
+        cmd = [sys.executable, "-I", "-B", GUARD_HOOK, "guard"]
+    else:
+        cmd = [GUARD_HOOK, "guard"]
+    result = _run(cmd, ws, json.dumps(payload))
     try:
         answer = json.loads(result[1])["hookSpecificOutput"]["permissionDecision"]
     except (TypeError, ValueError, KeyError, IndexError):
@@ -337,6 +354,55 @@ def _created_with(config):
                            % (config.get("created_with"), plugin_version()), UPGRADE_FIX))]
 
 
+_COMMAND_V = re.compile(r"^command -v ([A-Za-z0-9._-]+)$")
+
+
+def _windows_browser_found():
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "msedge"):
+        if shutil.which(name):
+            return True
+    roots = [os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")]
+    rels = (
+        os.path.join("Google", "Chrome", "Application", "chrome.exe"),
+        os.path.join("Chromium", "Application", "chrome.exe"),
+        os.path.join("Microsoft", "Edge", "Application", "msedge.exe"),
+    )
+    for root in roots:
+        if root:
+            for rel in rels:
+                if os.path.isfile(os.path.join(root, rel)):
+                    return True
+    return False
+
+
+def _probe_tool(ws, tool):
+    """Run a kit tool's probe and return (exit code, stdout) or None."""
+    probe = tool.get("probe", "false")
+    if os.name != "nt":
+        return _run(["sh", "-c", probe], ws)
+    parts = [part.strip() for part in probe.split("&&")]
+    if parts and all(_COMMAND_V.match(part) for part in parts):
+        for part in parts:
+            prog = _COMMAND_V.match(part).group(1)
+            found = shutil.which(prog)
+            if not found and prog == "python3":
+                found = shutil.which("python")
+            if not found:
+                return 1, ""
+        return 0, ""
+    if tool.get("name") == "browser" and "google-chrome" in probe:
+        return (0, "") if _windows_browser_found() else (1, "")
+    if "installed_plugins.json" in probe and "design@knowledge-work-plugins" in probe:
+        base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+        path = os.path.join(base, "plugins", "installed_plugins.json")
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                return (0, "") if '"design@knowledge-work-plugins"' in handle.read() else (1, "")
+        except OSError:
+            return 1, ""
+    return _run(["cmd", "/c", probe], ws)
+
+
 def _tools(ws, config):
     name = str(config.get("kit", "blank"))
     if name not in paths.kits():
@@ -352,7 +418,7 @@ def _tools(ws, config):
                              "update the werk plugin, then run ws doctor"))]
     problems = []
     for tool in kit.get("tools", []):
-        result = _run(["sh", "-c", tool.get("probe", "false")], ws)
+        result = _probe_tool(ws, tool)
         if result is not None and result[0] == 0:
             continue
         text = "%s is missing: %s" % (tool.get("name"), tool.get("reason", "the kit uses it"))
@@ -395,7 +461,7 @@ def findings(ws):
               ("root CONTEXT.md", lambda: _root_context(ws)), ("python3", _python),
               ("instruction file", lambda: _nested_block(ws)), ("journal and werk.md", lambda: _not_enabled(ws))]
     if config is not None:
-        checks += [("link", lambda: _links(ws, config)), ("verdict", lambda: _verdicts(ws)),
+        checks += [("link", lambda: _links(ws, config)), ("verdict", lambda: _verdicts(ws, config)),
                    ("stage order", lambda: _order(ws)), ("guard", lambda: _guard(ws)),
                    ("run folder", lambda: _loose_files(ws, config)),
                    ("version", lambda: _created_with(config)), ("kit tool", lambda: _tools(ws, config)),

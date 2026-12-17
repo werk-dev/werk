@@ -1,10 +1,14 @@
 """Workspace lookup, layout and config."""
 import contextlib
+import errno
 import glob
+import hashlib
 import json
 import os
 import re
 import shlex
+import tempfile
+import time
 import unicodedata
 from typing import Optional
 
@@ -56,9 +60,12 @@ class LockError(Exception):
 def is_relative_path(entry):
     # type: (object) -> bool
     """A non-empty relative path as a string, with no empty or ".." part (one trailing / allowed)."""
-    if not isinstance(entry, str) or not entry or entry.startswith("/") or one_line(entry) != entry:
+    if not isinstance(entry, str) or not entry or entry.startswith(("/", "\\")) or one_line(entry) != entry:
         return False  # a Cc, Zl or Zp character could split one ignore rule into several
-    parts = (entry[:-1] if entry.endswith("/") else entry).split("/")
+    if len(entry) >= 2 and entry[1] == ":":
+        return False
+    normalized = entry.replace("\\", "/")
+    parts = (normalized[:-1] if normalized.endswith("/") else normalized).split("/")
     return all(part not in ("", "..") for part in parts)
 
 
@@ -212,32 +219,110 @@ def load_kit(name):
         return json.load(handle)
 
 
+def _msvcrt_lock(fd):
+    # type: (int) -> None
+    import msvcrt
+
+    while True:
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+            return
+        except OSError as error:
+            if error.errno in (errno.EDEADLK, errno.EACCES):
+                time.sleep(0.05)
+                continue
+            raise
+
+
+def _msvcrt_unlock(fd):
+    # type: (int) -> None
+    import msvcrt
+
+    try:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    except OSError:
+        pass
+
+
+def _windows_lock_path(folder):
+    # type: (str) -> str
+    key = hashlib.sha256(os.path.normcase(os.path.realpath(folder)).encode("utf-8")).hexdigest()
+    return os.path.join(tempfile.gettempdir(), "werk-lock-%s.lock" % key)
+
+
 @contextlib.contextmanager
 def locked(folder, required=False):
     """Hold an exclusive lock on folder, so a second writer waits, then sees this one's work.
-    Without fcntl, when the folder cannot be opened, or when flock fails: go on unlocked, or,
-    when required, raise LockError with the reason before anything runs under the lock."""
+    Uses fcntl.flock on POSIX and msvcrt.locking on Windows. Without a lock primitive, when the
+    folder cannot be opened, or when locking fails: go on unlocked, or, when required, raise
+    LockError with the reason before anything runs under the lock."""
     try:
         import fcntl
     except ImportError:
         fcntl = None
-    if fcntl is None and required:
-        raise LockError("this system has no file locks (fcntl)")
-    try:
-        handle = os.open(folder, os.O_RDONLY) if fcntl is not None else None
-    except OSError as error:
+    msvcrt = None
+    if fcntl is None:
+        try:
+            import msvcrt as _msvcrt
+            msvcrt = _msvcrt
+        except ImportError:
+            msvcrt = None
+    if fcntl is None and msvcrt is None:
         if required:
-            raise LockError("%s cannot be opened: %s" % (folder, error.strerror or error))
-        handle = None
+            raise LockError("this system has no file locks (fcntl)")
+        yield
+        return
+    if fcntl is not None:
+        try:
+            handle = os.open(folder, os.O_RDONLY)
+        except OSError as error:
+            if required:
+                raise LockError("%s cannot be opened: %s" % (folder, error.strerror or error))
+            handle = None
+        try:
+            if handle is not None:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX)
+                except OSError as error:
+                    if required:
+                        raise LockError("flock failed on %s: %s" % (folder, error.strerror or error))
+                    # otherwise go on without the lock
+            yield
+        finally:
+            if handle is not None:
+                os.close(handle)
+        return
+    if not os.path.isdir(folder):
+        if required:
+            raise LockError("%s cannot be opened: not a directory" % folder)
+        yield
+        return
+    lock_path = _windows_lock_path(folder)
+    handle = None
+    held = False
+    try:
+        handle = os.open(lock_path, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600)
+        if os.fstat(handle).st_size == 0:
+            os.write(handle, b"0")
+    except OSError as error:
+        if handle is not None:
+            os.close(handle)
+            handle = None
+        if required:
+            raise LockError("%s cannot be opened: %s" % (lock_path, error.strerror or error))
     try:
         if handle is not None:
             try:
-                fcntl.flock(handle, fcntl.LOCK_EX)
+                _msvcrt_lock(handle)
+                held = True
             except OSError as error:
                 if required:
-                    raise LockError("flock failed on %s: %s" % (folder, error.strerror or error))
-                # otherwise go on without the lock
+                    raise LockError("locking failed on %s: %s" % (folder, error.strerror or error))
         yield
     finally:
         if handle is not None:
+            if held:
+                _msvcrt_unlock(handle)
             os.close(handle)

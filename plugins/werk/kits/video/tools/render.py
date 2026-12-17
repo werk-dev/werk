@@ -15,6 +15,12 @@ import contextlib
 import hashlib
 import json
 import os
+
+def _same_root(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
 import re
 import shutil
 import signal
@@ -27,7 +33,27 @@ from typing import Optional
 USAGE = "python3 -I _tools/render.py draft|full RUN"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SESSION = re.compile(r"[a-z]+-([0-9]+)-[A-Za-z0-9_]+")
-SIGNALS = {signal.SIGTERM, signal.SIGHUP}
+SIGNALS = {sig for name in ("SIGTERM", "SIGHUP") for sig in (getattr(signal, name, None),) if sig is not None}
+
+
+def _block_signals(block):
+    if hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_BLOCK if block else signal.SIG_UNBLOCK, SIGNALS)
+
+
+def _rmtree(path):
+    if not os.path.exists(path):
+        return
+    def _clear(func, target, _exc):
+        try:
+            os.chmod(target, 0o600)
+            func(target)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear)
+    else:
+        shutil.rmtree(path, onerror=_clear)
 TIMEOUT = 3600
 DRAFT_LONG_SIDE = 640
 PEAK_MARGIN = Fraction(3, 2)  # AAC at 48 kHz raises the true peak, so loudnorm aims this far under the row
@@ -277,7 +303,7 @@ def inside(ws, relative, tool):
         raise Refusal("%s is inside %s/" % (relative, name),
                       "it resolves to %s, in a protected folder, and %s never writes there" % (where, tool),
                       "remove the link and run this again")
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("%s is outside the workspace" % relative,
                       "it resolves to %s, and %s writes only inside the workspace" % (where, tool),
                       "remove the link and run this again")
@@ -292,7 +318,7 @@ def scratch_folder(ws, tool):
         raise Refusal("_scratch/ is inside %s/" % name,
                       "it resolves to %s, in a protected folder, and %s never writes there" % (where, tool),
                       "remove the link _scratch and run this again")
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("_scratch/ is outside the workspace",
                       "it resolves to %s, and %s keeps its short-lived files in the workspace" % (where, tool),
                       "remove the link _scratch and run this again")
@@ -301,6 +327,22 @@ def scratch_folder(ws, tool):
 
 def alive(pid):
     """True unless no process has this pid."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return ctypes.get_last_error() == 5
+        try:
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == 259
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -316,7 +358,7 @@ def sweep(scratch):
         match = SESSION.fullmatch(name)
         path = os.path.join(scratch, name)
         if match and os.path.isdir(path) and not os.path.islink(path) and not alive(int(match.group(1))):
-            shutil.rmtree(path, ignore_errors=True)
+            _rmtree(path)
 
 
 @contextlib.contextmanager
@@ -330,14 +372,14 @@ def session(ws, tool):
     try:
         yield folder
     finally:
-        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        _block_signals(True)
         try:
-            shutil.rmtree(folder, ignore_errors=True)
+            _rmtree(folder)
             if os.path.exists(folder):
                 print("Also: %s was not removed. Why: a file in it could not be deleted. Next: remove it yourself"
                       % folder, file=sys.stderr)
         finally:
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+            _block_signals(False)
 
 
 class Stopped(BaseException):
@@ -373,7 +415,10 @@ def run_ffmpeg(argv, what, next_step):
     err = result.stderr.decode("utf-8", "replace")
     if result.returncode != 0:
         last = ([line.strip() for line in err.splitlines() if line.strip()] or [""])[-1]
-        raise Refusal(what, "%s exited %d%s" % (os.path.basename(argv[0]), result.returncode,
+        prog = os.path.basename(argv[0])
+        if os.name == "nt" and prog.lower().endswith((".cmd", ".bat", ".exe")):
+            prog = os.path.splitext(prog)[0]
+        raise Refusal(what, "%s exited %d%s" % (prog, result.returncode,
                                                 ": " + last if last else ""), next_step)
     return result.stdout.decode("utf-8", "replace"), err
 
@@ -430,7 +475,7 @@ def number_text(value):
 def found_in_footage(root, path):
     """True when path is a file whose real path lies under root, the real path of footage/."""
     real = os.path.realpath(path)
-    return os.path.isfile(real) and real != root and os.path.commonpath([root, real]) == root
+    return os.path.isfile(real) and real != root and _same_root(root, real)
 
 
 def run_inputs(ws, run, tool):
@@ -542,7 +587,7 @@ def build(ffmpeg, ffprobe, ws, folder, shots, row, brief, size, again):
                           "the clip ends before the shot does", "choose a longer clip or fewer frames in shots.md")
         cuts.append(out)
     listing = os.path.join(folder, "cuts.txt")
-    with open(listing, "w", encoding="utf-8") as handle:
+    with open(listing, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("".join(concat_line(cut) for cut in cuts))
     joined = os.path.join(folder, "joined.mp4")
     run_ffmpeg([ffmpeg] + START + ["-n", "-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", joined],
@@ -550,7 +595,7 @@ def build(ffmpeg, ffprobe, ws, folder, shots, row, brief, size, again):
     if brief["sound"] is None:
         return joined
     frames = sum(shot["frames"] for shot in shots)
-    return add_sound(ffmpeg, folder, joined, os.path.join(ws, "footage", brief["sound"]), brief["sound"], row,
+    return add_sound(ffmpeg, folder, joined, os.path.join(ws, "footage", *brief["sound"].split("/")), brief["sound"], row,
                      brief["seconds"], frames, again)
 
 
@@ -560,7 +605,8 @@ def claim(ws, video, record, renders, name, records, prefix):
     checked inside it right before each claim. Both are read only before they appear, and SIGTERM and SIGHUP
     are held while the pair is published. A number taken meanwhile moves on to the next, CLAIM_TRIES times;
     a failure after the media claim removes what this run claimed. Returns N."""
-    os.chmod(video, 0o444)
+    if os.name != "nt":
+        os.chmod(video, 0o444)
     number = 1 + max(versions(os.path.join(ws, renders), name, "mp4")
                      + versions(os.path.join(ws, records), prefix, "md") + [0])
     for _ in range(CLAIM_TRIES):
@@ -573,14 +619,36 @@ def claim(ws, video, record, renders, name, records, prefix):
             except FileExistsError:
                 number += 1
                 continue
+            record_path = os.path.join(ws, records, "%s-v%d.md" % (prefix, number))
             try:
                 inside(ws, records, "render.py")
-                os.link(scratch_record, os.path.join(ws, records, "%s-v%d.md" % (prefix, number)))
+                os.link(scratch_record, record_path)
+                if os.name == "nt":
+                    try:
+                        os.remove(video)
+                    except OSError:
+                        pass
+                    try:
+                        os.remove(scratch_record)
+                    except OSError:
+                        pass
+                    os.chmod(path, 0o444)
+                    os.chmod(record_path, 0o444)
                 return number
             except FileExistsError:
+                if os.name == "nt":
+                    try:
+                        os.chmod(path, 0o600)
+                    except OSError:
+                        pass
                 os.remove(path)
                 number += 1
             except BaseException:
+                if os.name == "nt":
+                    try:
+                        os.chmod(path, 0o600)
+                    except OSError:
+                        pass
                 os.remove(path)
                 raise
     raise Refusal("No free version number", "another render took %d numbers while this one ran" % CLAIM_TRIES,
@@ -590,11 +658,11 @@ def claim(ws, video, record, renders, name, records, prefix):
 @contextlib.contextmanager
 def held():
     """Hold SIGTERM and SIGHUP while both outputs are published; one that came meanwhile acts after."""
-    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+    _block_signals(True)
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+        _block_signals(False)
 
 
 def sha256_file(path):
@@ -637,13 +705,14 @@ def render(argv):
 
         def record(number):
             path = os.path.join(folder, "%s-v%d.md" % (prefix, number))
-            with open(path, "x", encoding="utf-8") as handle:
+            with open(path, "x", encoding="utf-8", newline="\n") as handle:
                 handle.write("".join([
                     "# %s v%d of %s\n\n" % (prefix, number, run),
                     "- file: renders/%s/%s-v%d.mp4\n" % (run, name, number), "- sha256: %s\n" % digest,
                     "- shots sha256: %s\n" % shots_sha, "- frames: %d\n" % frames, "- size: %d by %d\n" % size,
                     "- fps: %s\n" % fraction_text(row["fps"]), "- sound: %s\n" % (brief["sound"] or "silent")]))
-            os.chmod(path, 0o444)
+            if os.name != "nt":
+                os.chmod(path, 0o444)
             return path
 
         for made, relative in ((records, "stages/%s/output/%s" % (stage, run)), (renders, "renders/%s" % run)):

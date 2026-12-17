@@ -143,7 +143,7 @@ def read_manifest(path):
         raise ValueError("%s cannot be read: %s" % (name, error.strerror))
     except UnicodeDecodeError:
         raise ValueError("%s is not UTF-8 text" % name)
-    lines = text.split("\n")
+    lines = text.replace("\r\n", "\n").split("\n")
     if lines[-1] == "":
         lines.pop()
     if not lines or lines[0] != MANIFEST_HEADER:
@@ -329,7 +329,7 @@ def originals_folder(ws):
     """The real path of originals/; fails when it is missing, points to nothing or holds the workspace."""
     originals = os.path.join(ws, "originals")
     if not os.path.lexists(originals):
-        raise Fail('originals/ is missing: link the photos with ln -s "<folder>" originals')
+        raise Fail('originals/ is missing: link the photos with ' + ('cmd /c mklink /J originals "<folder>"' if os.name == "nt" else 'ln -s "<folder>" originals'))
     real = os.path.realpath(originals)
     if not os.path.exists(originals):
         raise Fail("originals/ points to %s, which is not there" % real)

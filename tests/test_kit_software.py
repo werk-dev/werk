@@ -351,6 +351,21 @@ def copy_sample(name, ws):
 
 def fake_gh_env():
     folder = make_tmp()
+    if os.name == "nt":
+        py = os.path.join(folder, "fake_gh.py")
+        with open(py, "w", encoding="utf-8") as handle:
+            handle.write(
+                "import sys\n"
+                "want = ['pr', 'view', %r, '--json', 'state,comments,headRefName']\n"
+                "if sys.argv[1:] != want:\n"
+                "    sys.stderr.write('fake gh: unexpected arguments: ' + ' '.join(sys.argv[1:]) + '\\n')\n"
+                "    sys.exit(97)\n"
+                "print('{\"state\": \"OPEN\", \"comments\": [{\"body\": \"Matches spec: yes\\\\n\\\\nRisky: none\"}], \"headRefName\": \"feat/sample\"}')\n"
+                % URL
+            )
+        with open(os.path.join(folder, "gh.cmd"), "w", encoding="utf-8", newline="\r\n") as handle:
+            handle.write('@echo off\n"%s" -I "%s" %%*\n' % (sys.executable, py))
+        return {"PATH": folder + os.pathsep + os.environ.get("PATH", "")}
     path = os.path.join(folder, "gh")
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(FAKE_GH)

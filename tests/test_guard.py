@@ -7,7 +7,7 @@ from shlex import quote as shlex_quote
 import unittest
 from unittest import mock
 
-from helpers import LAYOUTS, TmpCase, make_kits, make_workspace, run_ws
+from helpers import LAYOUTS, TmpCase, make_dir_link, make_kits, make_workspace, run_ws
 
 PROTECTED = "WERK-GUARD: footage/ is protected"
 ARCHIVE = "WERK-GUARD: _archive files are not edited"
@@ -125,7 +125,7 @@ class GuardTest(TmpCase):
         self.assertEqual(self.guard("Write", {"file_path": self.p("stages/01_brief/output/notes.md"), "content": "x"}), "")
 
     def test_symlink_and_dotdot_cannot_dodge(self):
-        os.symlink(self.p("footage"), self.p("link"))
+        make_dir_link(self.p("footage"), self.p("link"))
         self.reason(self.guard("Write", {"file_path": self.p("link/x.txt"), "content": "x"}), PROTECTED)
         self.reason(self.guard("Write", {"file_path": self.p("_archive/../footage/x.txt"), "content": "x"}), PROTECTED)
 
@@ -171,7 +171,7 @@ class GuardTest(TmpCase):
         cmd = "cd \"%s\"\necho x > footage/a.txt" % self.ws
         self.reason(self.guard("Bash", {"command": cmd}, cwd=self.sub), PROTECTED)
 
-    @unittest.skipIf(os.geteuid() == 0, "root reads any file")
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "requires POSIX non-root chmod")
     def test_unreadable_verdict_does_not_open_the_gate(self):
         locked = self.p("stages/01_brief/output/teaser/check.md")
         with open(locked, "w") as f:
@@ -236,7 +236,7 @@ class GuardTest(TmpCase):
         self.reason(self.guard("Bash", {"command": "echo x 2>&1 > footage/a"}), PROTECTED)
         self.assertEqual(self.guard("Bash", {"command": "echo x >&2"}), "")
 
-    @unittest.skipIf(os.geteuid() == 0, "root lists any folder")
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "requires POSIX non-root chmod")
     def test_verdict_read_without_listing_output(self):
         folder = self.p("stages/02_script/output")
         with open(os.path.join(folder, "done", "check.md"), "w") as f:
@@ -300,6 +300,83 @@ class GuardTest(TmpCase):
         for cmd in ("cp footage/a b", "mv footage/a b", "cat footage/a"):
             self.assertEqual(self.guard("Bash", {"command": cmd}), "", cmd)
 
+    def test_denies_sed_in_place_and_truncate(self):
+        sed_forms = (
+            "sed -i 's/fail/pass/' %s",
+            "sed -i.bak 's/fail/pass/' %s",
+            "sed --in-place 's/fail/pass/' %s",
+            "sed --in-place=.bak 's/fail/pass/' %s",
+            "sed -i '' 's/fail/pass/' %s",
+            "sed -i '' -e 's/fail/pass/' %s",
+            "sed -i .bak 's/fail/pass/' %s",
+            "sed -Ei '' 's/fail/pass/' %s",
+            "sed -i'' 's/fail/pass/' %s",
+            "sed -e 's/fail/pass/' -i %s",
+            "truncate -s 0 %s",
+            "truncate --size=0 %s",
+            "truncate -s0 %s",
+            "truncate -c -s 0 %s",
+        )
+        targets = (
+            ("stages/01_brief/output/teaser/check.md", CHECK),
+            ("stages/01_brief/output/done/brief.md", PASSED),
+            ("_archive/old.md", ARCHIVE),
+            ("footage/a.txt", PROTECTED),
+        )
+        for template in sed_forms:
+            for rel, expected in targets:
+                cmd = template % rel
+                with self.subTest(cmd=cmd):
+                    self.reason(self.guard("Bash", {"command": cmd}), expected)
+        for allowed in (
+                "sed 's/a/b/' footage/a.txt",
+                "sed -e 's/a/b/' stages/01_brief/output/done/check.md",
+                "sed -i '' 's/a/b/' stages/01_brief/output/teaser/brief.md",
+                "sed -i -f footage/rules.sed stages/01_brief/output/teaser/brief.md",
+                "truncate -s 0 stages/01_brief/output/teaser/brief.md",
+                "truncate -r footage/ref.txt stages/01_brief/output/teaser/brief.md",
+        ):
+            with self.subTest(allowed=allowed):
+                self.assertEqual(self.guard("Bash", {"command": allowed}), "", allowed)
+
+    def test_denies_powershell_and_cmd_writes(self):
+        win_refused = (
+            (r'Set-Content -Path stages\01_brief\output\teaser\check.md -Value "pass"', CHECK),
+            (r'Set-Content stages\01_brief\output\teaser\check.md "pass"', CHECK),
+            (r'"pass" | Out-File stages\01_brief\output\teaser\check.md', CHECK),
+            (r'"pass" | Out-File -FilePath footage\a.txt -Encoding utf8', PROTECTED),
+            (r'Add-Content _archive\old.md "x"', ARCHIVE),
+            (r'Remove-Item -Force footage\a.txt', PROTECTED),
+            (r'Remove-Item -Recurse -Force stages\01_brief', PASSED),
+            (r'Remove-Item -Recurse -Force .', PASSED),
+            (r'Copy-Item a.txt -Destination footage\a.txt', PROTECTED),
+            (r'Move-Item a.txt stages\01_brief\output\done\brief.md', PASSED),
+            (r'Set-Location footage; Set-Content a.txt "hi"', PROTECTED),
+            (r'del /f /q footage\a.txt', PROTECTED),
+            (r'del /f /q stages\01_brief\output\done\brief.md', PASSED),
+            (r'erase _archive\old.md', ARCHIVE),
+            (r'copy /y a.txt footage\a.txt', PROTECTED),
+            (r'move /y a.txt stages\01_brief\output\done\brief.md', PASSED),
+            (r'rd /s /q stages\01_brief', PASSED),
+            (r'echo pass > stages\01_brief\output\teaser\check.md', CHECK),
+            (r'echo hi > footage\a.txt', PROTECTED),
+            (r'cd /d footage && echo hi > a.txt', PROTECTED),
+            (r'cd footage & del a.txt', PROTECTED),
+        )
+        for cmd, expected in win_refused:
+            with self.subTest(cmd=cmd):
+                self.reason(self.guard("Bash", {"command": cmd}), expected)
+        for allowed in (
+                r'Get-Content footage\a.txt',
+                r'Copy-Item footage\a.txt stages\01_brief\output\teaser\a.txt',
+                r'Move-Item footage\a.txt stages\01_brief\output\teaser\a.txt',
+                r'copy footage\a.txt stages\01_brief\output\teaser\a.txt',
+                r'Set-Content stages\01_brief\output\teaser\brief.md "ok"',
+                r'del stages\01_brief\output\teaser\brief.md',
+        ):
+            with self.subTest(allowed=allowed):
+                self.assertEqual(self.guard("Bash", {"command": allowed}), "", allowed)
+
     def test_contract_8_unresolvable_targets(self):
         cmd = 'touch footage/$X footage/* footage/? footage/[ab] footage/{a,b} ~/x `pwd`/footage "footage/$X"'
         self.assertEqual(self.guard("Bash", {"command": cmd}), "")
@@ -311,7 +388,7 @@ class GuardTest(TmpCase):
             self.reason(self.guard("Bash", {"command": cmd}), PROTECTED)
         self.assertEqual(self.guard("Bash", {"command": "touch a 'footage/b"}), "")
 
-    @unittest.skipIf(os.geteuid() == 0, "root lists any folder")
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "requires POSIX non-root chmod")
     def test_verdict_read_when_first_stage_cannot_be_listed(self):
         with open(self.p("stages/02_script/output/done/check.md"), "w") as f:
             f.write("pass\n")
@@ -340,8 +417,13 @@ class GuardTest(TmpCase):
         self.reason(self.guard("Bash", {"command": "rm -rf .."}, cwd=self.ws), PASSED)
 
     def test_the_filesystem_root_is_refused_above_a_passed_run(self):
-        self.reason(self.guard("Bash", {"command": "rm -rf /"}), PASSED)
-        self.reason(self.guard("Write", {"file_path": "/", "content": ""}), PASSED)
+        if os.name == "nt":
+            drive_root = os.path.splitdrive(self.ws)[0] + os.sep
+            self.reason(self.guard("Bash", {"command": "Remove-Item -Recurse -Force %s" % drive_root}), PASSED)
+            self.reason(self.guard("Write", {"file_path": drive_root, "content": ""}), PASSED)
+        else:
+            self.reason(self.guard("Bash", {"command": "rm -rf /"}), PASSED)
+            self.reason(self.guard("Write", {"file_path": "/", "content": ""}), PASSED)
 
     def test_a_non_breaking_space_in_protected_keeps_the_guard_on(self):
         path = self.p("_meta/workspace.json")
@@ -423,7 +505,7 @@ class LinkedGuardTest(TmpCase):
         base = os.path.dirname(root)
         outside = os.path.join(base, "outside clips")
         os.makedirs(os.path.join(outside, "day one"))
-        os.symlink(outside, os.path.join(ws, "footage"))
+        make_dir_link(outside, os.path.join(ws, "footage"))
         return ws, base, outside
 
     def guard(self, ws, tool, tool_input, cwd=None):
@@ -472,8 +554,8 @@ class LinkedGuardTest(TmpCase):
                     ws, base, outside = self.build(layout) if linked else self.build_plain(layout)
                     folder = outside if linked else os.path.join(ws, "footage")
                     os.makedirs(os.path.join(base, "elsewhere"), exist_ok=True)
-                    os.symlink(os.path.join(base, "elsewhere"), os.path.join(folder, "inner-link"))
-                    os.symlink(folder, os.path.join(ws, "into footage"))
+                    make_dir_link(os.path.join(base, "elsewhere"), os.path.join(folder, "inner-link"))
+                    make_dir_link(folder, os.path.join(ws, "into footage"))
                     for cmd in ("rm footage/inner-link", "rm \"into footage/a.mp4\""):
                         with self.subTest(cmd=cmd):
                             self.assertTrue(self.guard(ws, "Bash", {"command": cmd}).startswith(
@@ -487,6 +569,8 @@ class LinkedGuardTest(TmpCase):
         return ws, os.path.dirname(root), None
 
     def test_links_and_dot_dot_are_judged_by_the_real_folder(self):
+        if os.name == "nt":
+            self.skipTest("file symlinks require developer mode or admin on Windows")
         for layout in LAYOUTS:
             with self.subTest(layout=layout):
                 ws, base, outside = self.build(layout)
@@ -585,6 +669,12 @@ REFUSED = (  # (command, the "what" of the rule that refuses it)
     ("git push origin -- +main", "git push --force is refused"),
     ("git push -- origin +main", "git push --force is refused"),
     ("git commit -a\"n\"m x", "git commit -n is refused"),
+    ("git.exe push --force", "git push --force is refused"),
+    ("GIT.EXE push -f origin main", "git push --force is refused"),
+    (r'& "C:\Program Files\Git\cmd\git.exe" push --force', "git push --force is refused"),
+    (r'& "C:\Program Files\Git\cmd\git.exe" commit --no-verify -m "x"', "--no-verify is refused"),
+    (r'Set-Location src; git.exe commit -n -m x', "git commit -n is refused"),
+    (r'cd /d src && git.exe push origin +main', "git push --force is refused"),
 )
 ALLOWED = (
     "git push",
@@ -696,7 +786,7 @@ class CaseGuardTest(TmpCase):
         if linked:
             outside = os.path.join(os.path.dirname(root), "outside clips")
             os.makedirs(outside)
-            os.symlink(outside, os.path.join(ws, "footage"))
+            make_dir_link(outside, os.path.join(ws, "footage"))
         else:
             os.makedirs(os.path.join(ws, "footage"))
         run = os.path.join(ws, "stages", "01_brief", "output", "done")
@@ -756,7 +846,7 @@ class RecursiveRemoveGuardTest(TmpCase):
         if linked:
             outside = os.path.join(os.path.dirname(root), "outside clips")
             os.makedirs(outside)
-            os.symlink(outside, os.path.join(ws, "footage"))
+            make_dir_link(outside, os.path.join(ws, "footage"))
         else:
             os.makedirs(os.path.join(ws, "footage"))
         os.makedirs(os.path.join(ws, "notes", "old"))
@@ -801,7 +891,7 @@ class RecursiveRemoveGuardTest(TmpCase):
     def test_recursive_rm_through_a_link_to_the_workspace(self):
         ws, root = self.build("root", False)
         alias = os.path.join(os.path.dirname(root), "alias to ws")
-        os.symlink(ws, alias)
+        make_dir_link(ws, alias)
         self.assertTrue(self.reason(ws, "rm -rf %s/" % shlex_quote(alias), ws).startswith(PROTECTED + "."))
 
     def test_recursive_rm_above_a_linked_target_table(self):
@@ -854,7 +944,7 @@ class RecursiveRemoveGuardTest(TmpCase):
                 os.makedirs(os.path.join(ws, "media2"))
                 with open(os.path.join(media, "note.txt"), "w", encoding="utf-8") as handle:
                     handle.write("x")
-                os.symlink(os.path.join(media, "orig"), os.path.join(ws, "originals"))
+                make_dir_link(os.path.join(media, "orig"), os.path.join(ws, "originals"))
                 for cmd in ("rm -rf media", "rm -rf media/"):
                     with self.subTest(cmd=cmd):
                         self.assertTrue(self.reason(ws, cmd, ws).startswith(ORIGINALS + "."), cmd)
@@ -871,7 +961,7 @@ class RecursiveRemoveGuardTest(TmpCase):
             os.makedirs(os.path.normpath(os.path.join(par, folder)))
         with open(os.path.join(par, "note.txt"), "w", encoding="utf-8") as handle:
             handle.write("x")
-        os.symlink(os.path.join(par, "orig"), os.path.join(ws, "originals"))
+        make_dir_link(os.path.join(par, "orig"), os.path.join(ws, "originals"))
         return ws, tmp
 
 

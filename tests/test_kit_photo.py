@@ -185,12 +185,14 @@ class PhotoKitDataTest(unittest.TestCase):
         self.assertEqual(tools[0], paths.load_kit("blank")["tools"][0])
         self.assertEqual(tools[1]["probe"], "command -v ffmpeg && command -v ffprobe")
         self.assertEqual(tools[1]["reason"], "thumbnails and exports")
-        self.assertEqual(tools[1]["install"], {"macos": "brew install ffmpeg", "linux": "sudo apt install ffmpeg"})
+        self.assertEqual(tools[1]["install"], {"macos": "brew install ffmpeg", "linux": "sudo apt install ffmpeg",
+                                               "windows": "winget install Gyan.FFmpeg"})
         self.assertEqual(tools[2]["probe"], "command -v exiftool")
         self.assertEqual(tools[2]["reason"],
                          "reads sizes, orientation and tags, and copies or removes tags on exports")
         self.assertEqual(tools[2]["install"],
-                         {"macos": "brew install exiftool", "linux": "sudo apt install libimage-exiftool-perl"})
+                         {"macos": "brew install exiftool", "linux": "sudo apt install libimage-exiftool-perl",
+                          "windows": "winget install OliverBetz.ExifTool"})
         for tool in tools:
             with self.subTest(tool=tool["name"]):
                 self.assertTrue(tool["probe"])

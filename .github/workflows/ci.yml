@@ -26,6 +26,8 @@ jobs:
           # The Python that macOS ships (3.9) is why 3.9 is the floor.
           - os: macos-15-intel
             python: system
+          - os: windows-latest
+            python: "3.x"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -35,10 +37,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - if: matrix.python != 'system'
-        run: python3 -m unittest discover -s tests -v
+      - if: matrix.python != 'system' && runner.os != 'Windows'
+        run: python3 -W error -m unittest discover -s tests -v
+      - if: matrix.python != 'system' && runner.os == 'Windows'
+        run: python -W error -m unittest discover -s tests -v
       - if: matrix.python == 'system'
-        run: /usr/bin/python3 --version && /usr/bin/python3 -m unittest discover -s tests -v
+        run: /usr/bin/python3 --version && /usr/bin/python3 -W error -m unittest discover -s tests -v
   validate:
     runs-on: ubuntu-latest
     steps:
@@ -55,6 +59,18 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg libimage-exiftool-perl
       - run: ffmpeg -version
       - run: WERK_REAL_MEDIA=1 python3 -W error -m unittest discover -s tests -p 'test_media_real.py' -v
+  media-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - run: choco install -y ffmpeg exiftool
+      - run: ffmpeg -version; exiftool -ver
+      - env:
+          WERK_REAL_MEDIA: "1"
+        run: python -W error -m unittest discover -s tests -p 'test_media_real.py' -v
   site:
     runs-on: ubuntu-latest
     env:

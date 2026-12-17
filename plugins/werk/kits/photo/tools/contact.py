@@ -13,6 +13,12 @@ import contextlib
 import html
 import json
 import os
+
+def _same_root(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
 import re
 import shutil
 import signal
@@ -22,7 +28,27 @@ import urllib.parse
 
 USAGE = "python3 -I _tools/contact.py LIST OUT [--title TEXT]"
 SESSION = re.compile(r"[a-z]+-([0-9]+)-[A-Za-z0-9_]+")
-SIGNALS = {signal.SIGTERM, signal.SIGHUP}
+SIGNALS = {sig for name in ("SIGTERM", "SIGHUP") for sig in (getattr(signal, name, None),) if sig is not None}
+
+
+def _block_signals(block):
+    if hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_BLOCK if block else signal.SIG_UNBLOCK, SIGNALS)
+
+
+def _rmtree(path):
+    if not os.path.exists(path):
+        return
+    def _clear(func, target, _exc):
+        try:
+            os.chmod(target, 0o600)
+            func(target)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear)
+    else:
+        shutil.rmtree(path, onerror=_clear)
 TITLE = "Contact sheet"
 COMMENT = "#"
 STYLE = ("body{font-family:system-ui,sans-serif;margin:24px;background:#f4f4f4;color:#111}"
@@ -116,7 +142,7 @@ def scratch_folder(ws, tool):
     scratch = os.path.join(ws, "_scratch")
     refuse_protected(ws, scratch, "_scratch/", tool)
     real, where = os.path.realpath(ws), os.path.realpath(scratch)
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("_scratch/ is outside the workspace",
                       "it resolves to %s, and %s keeps its short-lived files in the workspace" % (where, tool),
                       "remove the link _scratch and run this again")
@@ -125,6 +151,22 @@ def scratch_folder(ws, tool):
 
 def alive(pid):
     """True unless no process has this pid."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return ctypes.get_last_error() == 5
+        try:
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == 259
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -140,7 +182,7 @@ def sweep(scratch):
         match = SESSION.fullmatch(name)
         path = os.path.join(scratch, name)
         if match and os.path.isdir(path) and not os.path.islink(path) and not alive(int(match.group(1))):
-            shutil.rmtree(path, ignore_errors=True)
+            _rmtree(path)
 
 
 @contextlib.contextmanager
@@ -154,14 +196,14 @@ def session(ws, tool):
     try:
         yield folder
     finally:
-        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        _block_signals(True)
         try:
-            shutil.rmtree(folder, ignore_errors=True)
+            _rmtree(folder)
             if os.path.exists(folder):
                 print("Also: %s was not removed. Why: a file in it could not be deleted. Next: remove it yourself"
                       % folder, file=sys.stderr)
         finally:
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+            _block_signals(False)
 
 
 class Stopped(BaseException):
@@ -215,7 +257,7 @@ def refuse_outside(ws, listing, items):
             continue
         where = os.path.realpath(os.path.join(real, picture))
         if (os.path.isabs(picture) or os.path.normpath(picture).split(os.sep)[0] == os.pardir
-                or os.path.commonpath([real, where]) != real):
+                or not _same_root(real, where)):
             raise Refusal("Line %d of %s names the picture %s, outside the workspace folder"
                           % (number, listing, picture),
                           "a picture is a path from the workspace folder, inside it",
@@ -270,9 +312,31 @@ def arguments(argv):
 
 
 def real_out(out):
-    """OUT with its folder resolved by os.path.realpath on the path as given (no text clean-up first), so the
-    path judged is the path written."""
-    return os.path.join(os.path.realpath(os.path.dirname(out) or "."), os.path.basename(out))
+    """OUT with its folder resolved step-by-step (no text clean-up before checking each folder or
+    resolving links), so missing/.. is refused and linked/.. resolves the link first on every OS."""
+    given = os.path.dirname(out) or "."
+    if os.name == "nt":
+        drive, rest = os.path.splitdrive(given)
+        if drive or rest.startswith(("/", "\\")):
+            cur = os.path.realpath(drive + os.sep) if drive else os.path.realpath(os.sep)
+            parts = [p for p in rest.replace("\\", "/").split("/") if p]
+        else:
+            cur = os.path.realpath(".")
+            parts = [p for p in given.replace("\\", "/").split("/") if p]
+        for part in parts:
+            if part == ".":
+                continue
+            if part == "..":
+                cur = os.path.dirname(cur)
+                continue
+            nxt = os.path.join(cur, part)
+            if not os.path.isdir(nxt):
+                raise Refusal("%s is missing" % given.replace("\\", "/"),
+                              "contact.py writes into a folder that exists, as OUT names it",
+                              "run frames.py or thumbs.py first, or name an existing folder")
+            cur = os.path.realpath(nxt)
+        return os.path.join(cur, os.path.basename(out))
+    return os.path.join(os.path.realpath(given), os.path.basename(out))
 
 
 def out_place(ws, out, where):
@@ -280,7 +344,7 @@ def out_place(ws, out, where):
     a passed stage's run folder."""
     refuse_protected(ws, os.path.dirname(where), "OUT", "contact.py")
     real = os.path.realpath(ws)
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("OUT is outside the workspace", "%s is not in %s" % (out, ws),
                       "write the sheet into the run folder")
     if not os.path.isdir(os.path.dirname(where)):
@@ -308,15 +372,17 @@ def contact(argv):
     listing, out, title = arguments(argv)
     if not out.endswith(".html") or os.path.basename(out) == ".html":
         raise Refusal("The out name is wrong", "%s does not end in .html" % out, "name it sheet.html")
+    shown_out = out.replace("\\", "/")
     given = os.path.dirname(out) or "."
     if not os.path.isdir(given):
-        raise Refusal("%s is missing" % given, "contact.py writes into a folder that exists, as OUT names it",
+        raise Refusal("%s is missing" % given.replace("\\", "/"),
+                      "contact.py writes into a folder that exists, as OUT names it",
                       "run frames.py or thumbs.py first, or name an existing folder")
     where = real_out(out)
     if os.path.lexists(where):
-        raise Refusal("%s is already there" % out, "contact.py never writes over a sheet",
+        raise Refusal("%s is already there" % shown_out, "contact.py never writes over a sheet",
                       "move the old sheet to _archive/ first")
-    out_place(ws, out, where)
+    out_place(ws, shown_out, where)
     items = read_list(listing)
     refuse_outside(ws, listing, items)
     pictures = [item[0] for item in items if item[0] != COMMENT]
@@ -327,8 +393,8 @@ def contact(argv):
             raise Refusal("%s appears twice in %s" % (ident, listing), "an id names one picture",
                           "make the list again with frames.py or thumbs.py")
     with session(ws, "contact") as folder:
-        write_new(folder, where, out, render(items, where, ws, title).encode("utf-8"))
-    print("%s: %d pictures" % (out, len(pictures)))
+        write_new(folder, where, shown_out, render(items, where, ws, title).encode("utf-8"))
+    print("%s: %d pictures" % (shown_out, len(pictures)))
     return 0
 
 

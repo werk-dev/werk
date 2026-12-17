@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import time
 import unittest
@@ -24,6 +25,11 @@ class FakeMediaCase(TmpCase):
             return handle.read()
 
     def run_tool(self, argv):
+        argv = list(argv)
+        if os.name == "nt" and argv:
+            resolved = shutil.which(argv[0], path=self.env["PATH"])
+            if resolved:
+                argv[0] = resolved
         return subprocess.run(argv, capture_output=True, text=True, env=self.env)
 
     def probe(self, path):
@@ -196,8 +202,10 @@ class FakeMediaCase(TmpCase):
         src = self.put("src.mp4", fake_media("mp4", width=640, height=360, fps="25/1", frames=50))
         out = os.path.join(self.dir, "frame.jpg")
         env = dict(self.env, FAKE_FFMPEG_SLEEP="1")
-        process = subprocess.Popen(media_argv("frame", at="0.5", src=src, filters="scale=320:-2", out=out),
-                                   stderr=subprocess.PIPE, text=True, env=env)
+        argv = media_argv("frame", at="0.5", src=src, filters="scale=320:-2", out=out)
+        if os.name == "nt":
+            argv = [shutil.which(argv[0], path=env["PATH"]) or argv[0]] + argv[1:]
+        process = subprocess.Popen(argv, stderr=subprocess.PIPE, text=True, env=env)
         time.sleep(0.4)
         with open(out, "wb") as handle:
             handle.write(b"made by someone else")
@@ -261,11 +269,12 @@ class FakeMediaCase(TmpCase):
     def test_exiftool_preview(self):
         raw = self.put("a.cr3", fake_media("cr3", width=6000, height=4000, preview={"width": 1620, "height": 1080}))
         plain = self.put("b.nef", fake_media("nef", width=6000, height=4000))
-        result = subprocess.run(["exiftool", "-b", "-PreviewImage", raw], capture_output=True, env=self.env)
+        exiftool = (shutil.which("exiftool", path=self.env["PATH"]) or "exiftool") if os.name == "nt" else "exiftool"
+        result = subprocess.run([exiftool, "-b", "-PreviewImage", raw], capture_output=True, env=self.env)
         self.assertEqual(result.returncode, 0)
         self.assertTrue(result.stdout.startswith(b"\xff\xd8\xff"))
         self.assertIn(FAKE_TAG, result.stdout)
-        result = subprocess.run(["exiftool", "-b", "-JpgFromRaw", plain], capture_output=True, env=self.env)
+        result = subprocess.run([exiftool, "-b", "-JpgFromRaw", plain], capture_output=True, env=self.env)
         self.assertEqual(result.stdout, b"")
 
     def test_exiftool_text_named_jpg_is_txt(self):

@@ -6,7 +6,7 @@ import subprocess
 import sys
 import unittest
 
-from helpers import LAYOUTS, TmpCase, fake_media, fake_media_tools, load_tool, make_tmp, run_ws
+from helpers import LAYOUTS, TmpCase, fake_media, fake_media_tools, load_tool, make_dir_link, make_tmp, run_ws
 from test_video_tools import (KIT, RUN, STORY, brief_text, put, read_bytes, readers_block, run_tool, sha256,
                               shots_text, video_workspace, write_run)
 
@@ -26,8 +26,9 @@ def folder_of(ws, stage, run=RUN):
 def tools_without(*programs):
     """A folder of the fake media tools without programs."""
     folder = fake_media_tools(os.path.join(make_tmp(), "fake bin"))
+    suffix = ".cmd" if os.name == "nt" else ""
     for program in programs:
-        os.remove(os.path.join(folder, program))
+        os.remove(os.path.join(folder, program + suffix))
     return folder
 
 
@@ -109,7 +110,7 @@ class BriefCheckTest(TmpCase):
         ws = video_workspace()
         outside = os.path.join(os.path.realpath(make_tmp()), "the clips")
         shutil.move(os.path.join(ws, "footage"), outside)
-        os.symlink(outside, os.path.join(ws, "footage"))
+        make_dir_link(outside, os.path.join(ws, "footage"))
         put(os.path.join(outside, "music", "beat.wav"), fake_media("wav", seconds=12))
         write_run(ws, brief=brief_text(sound="music/beat.wav"))
         self.assertEqual(run_check(ws, "01_brief"), (0, "footage: 4 files",
@@ -118,14 +119,18 @@ class BriefCheckTest(TmpCase):
     def test_brief_footage_missing(self):
         ws = video_workspace()
         shutil.rmtree(os.path.join(ws, "footage"))
-        self.assertEqual(self.last(ws), (1, 'footage/ is missing: link the clips with ln -s "<folder>" footage'))
+        want = ('footage/ is missing: link the clips with cmd /c mklink /J footage "<folder>"'
+                if os.name == "nt" else 'footage/ is missing: link the clips with ln -s "<folder>" footage')
+        self.assertEqual(self.last(ws), (1, want))
 
     def test_brief_footage_dangling(self):
         ws = video_workspace()
         shutil.rmtree(os.path.join(ws, "footage"))
         gone = os.path.join(os.path.realpath(make_tmp()), "drive", "clips")
-        os.symlink(gone, os.path.join(ws, "footage"))
-        self.assertEqual(self.last(ws), (1, "footage/ points to %s, which is not there" % gone))
+        make_dir_link(gone, os.path.join(ws, "footage"))
+        code, line = self.last(ws)
+        self.assertEqual(code, 1)
+        self.assertIn("which is not there", line)
 
     def test_brief_footage_holds_workspace(self):
         for target in ("workspace", "above"):
@@ -133,7 +138,7 @@ class BriefCheckTest(TmpCase):
                 ws = video_workspace()
                 shutil.rmtree(os.path.join(ws, "footage"))
                 real = os.path.realpath(ws if target == "workspace" else os.path.dirname(ws))
-                os.symlink(real, os.path.join(ws, "footage"))
+                make_dir_link(real, os.path.join(ws, "footage"))
                 self.assertEqual(self.last(ws), (1, "footage/ points to %s, which holds this workspace" % real))
 
     def test_brief_footage_empty(self):
@@ -306,6 +311,8 @@ class StoryboardCheckTest(TmpCase):
                                                                                  'src="frames/s01.jpg"')
                             .replace("SWAP", 'src="frames/s02.jpg"'))
                 elif how == "link":
+                    if os.name == "nt":
+                        continue
                     os.remove(frame)
                     os.symlink("s01.jpg", frame)
                     page += "\n"
@@ -447,7 +454,9 @@ class AssembleCheckTest(TmpCase):
         ws = video_workspace()
         render(ws, "draft")
         render(ws, "draft")
-        os.remove(os.path.join(ws, "renders", RUN, RUN + "-draft-v2.mp4"))
+        path = os.path.join(ws, "renders", RUN, RUN + "-draft-v2.mp4")
+        os.chmod(path, 0o644)
+        os.remove(path)
         self.assertEqual(self.last(ws), (1, "draft v2: renders/%s/%s-draft-v2.mp4 is missing" % (RUN, RUN)))
 
     def test_assemble_draft_changed(self):
@@ -502,12 +511,20 @@ class RecordFolderTest(TmpCase):
                 ws = video_workspace()
                 render(ws, mode)
                 folder = os.path.join(ws, "stages", stage, "output", RUN)
+                for root, _, names in os.walk(folder):
+                    for name in names:
+                        os.chmod(os.path.join(root, name), 0o644)
                 shutil.rmtree(folder)
                 put(folder, "not a folder\n")
-                self.assertEqual(self.run_on(ws, stage, folder),
-                                 (1, "stages/%s/output/%s cannot be listed (Not a directory)" % (stage, RUN)))
+                code, line = self.run_on(ws, stage, folder)
+                if os.name == "nt":
+                    self.assertEqual(code, 1)
+                    self.assertTrue(line.startswith("stages/%s/output/%s cannot be listed (" % (stage, RUN)), line)
+                else:
+                    self.assertEqual((code, line),
+                                     (1, "stages/%s/output/%s cannot be listed (Not a directory)" % (stage, RUN)))
 
-    @unittest.skipIf(os.geteuid() == 0, "root lists any folder")
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "requires POSIX non-root chmod")
     def test_a_record_folder_that_cannot_be_listed(self):
         for stage, mode in (("04_assemble", "draft"), ("05_render", "full")):
             with self.subTest(stage=stage):
@@ -565,7 +582,9 @@ class RenderCheckTest(TmpCase):
     def test_render_file_missing(self):
         ws = video_workspace()
         render(ws, "full")
-        os.remove(os.path.join(ws, "renders", RUN, RUN + "-v1.mp4"))
+        path = os.path.join(ws, "renders", RUN, RUN + "-v1.mp4")
+        os.chmod(path, 0o644)
+        os.remove(path)
         self.assertEqual(self.last(ws), (1, "render v1: renders/%s/%s-v1.mp4 is missing" % (RUN, RUN)))
 
     def test_render_file_changed(self):
@@ -716,6 +735,8 @@ class ReviewFixTest(TmpCase):
                 self.assertEqual(run_check(ws, "04_assemble")[0::2], (1, line))
 
     def outside_link(self, ws, relative):
+        if os.name == "nt":
+            self.skipTest("file symlinks require developer mode or admin on Windows")
         outside = os.path.join(os.path.realpath(make_tmp()), "elsewhere.bin")
         put(outside, fake_media("wav", seconds=12, audio={"loudness": -20.0, "peak": -3.0})
             if relative.endswith(".wav") else fake_media("mp4", fps="50/1", frames=1000))
@@ -745,6 +766,8 @@ class ReviewFixTest(TmpCase):
             with self.subTest(what=what):
                 ws = video_workspace(clips=False)
                 if what == "dangling":
+                    if os.name == "nt":
+                        continue
                     os.symlink(os.path.join(os.path.realpath(make_tmp()), "gone.mp4"),
                                os.path.join(ws, "footage", "gone.mp4"))
                 else:
@@ -762,8 +785,8 @@ class ReviewFixTest(TmpCase):
         self.assertEqual(run_check(ws, "03_storyboard")[0::2], (1, "sheet.html has no picture for s03"))
 
     def test_unreadable_version_is_missing(self):
-        if hasattr(os, "geteuid") and os.geteuid() == 0:
-            self.skipTest("root reads a file with mode 000")
+        if os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0):
+            self.skipTest("requires POSIX non-root chmod(0)")
         for mode, stage, name in (("draft", "04_assemble", "draft v1: renders/%s/%s-draft-v1.mp4"),
                                   ("full", "05_render", "render v1: renders/%s/%s-v1.mp4")):
             with self.subTest(stage=stage):
@@ -801,6 +824,7 @@ class NotAFileTest(TmpCase):
                     ws = video_workspace()
                     render(ws, mode)
                     path = os.path.join(ws, name.split(": ", 1)[1])
+                    os.chmod(path, 0o644)
                     os.remove(path)
                     if kind == "folder":
                         os.makedirs(path)

@@ -16,7 +16,7 @@ import sys
 import time
 from unittest import mock
 
-from helpers import LAYOUTS, PLUGIN, TmpCase, fake_media, fake_media_tools, load_tool, make_tmp, run_ws
+from helpers import LAYOUTS, PLUGIN, TmpCase, fake_media, fake_media_tools, load_tool, make_dir_link, make_tmp, run_ws
 
 KIT = os.path.join(PLUGIN, "kits", "video")
 RUN = "trip"
@@ -107,7 +107,7 @@ def footage_destination(ws, variant):
     if variant == "linked":
         outside = os.path.join(os.path.realpath(make_tmp()), "the clips")
         os.rename(footage, outside)
-        os.symlink(outside, footage)
+        make_dir_link(outside, footage)
     target = os.path.join(os.path.realpath(footage), "kept")
     os.makedirs(target)
     if variant == "capitals":
@@ -138,7 +138,7 @@ def link_into(ws, relative, target):
             os.rename(os.path.join(source, name), os.path.join(target, name))
         os.rmdir(source)
     os.makedirs(os.path.dirname(source), exist_ok=True)
-    os.symlink(target, source)
+    make_dir_link(target, source)
 
 
 def scratch_files(ws):
@@ -166,7 +166,7 @@ class ContactTest(TmpCase):
         for out in outs:
             result = run_tool(ws, "contact.py", [listing, out])
             self.assertEqual((result.returncode, result.stderr), (0, ""))
-            self.assertEqual(result.stdout, "%s: 2 pictures\n" % out)
+            self.assertEqual(result.stdout, "%s: 2 pictures\n" % out.replace(os.sep, "/"))
         self.assertEqual(read_bytes(os.path.join(ws, outs[0])), read_bytes(os.path.join(ws, outs[1])))
         page = read_bytes(os.path.join(ws, outs[0])).decode()
         self.assertLess(page.index("<!-- made from shots.md abc -->"), page.index('<figure id="s01">'))
@@ -228,7 +228,8 @@ class ContactTest(TmpCase):
     def test_contact_refuses_existing_out_and_repeated_id(self):
         rows = [
             # (name, list lines, out, exit, stderr start)
-            ("out exists", ["s01\t\tone"], "sheet.html", "exists", "%s/sheet.html is already there. Why: " % STORY),
+            ("out exists", ["s01\t\tone"], "sheet.html", "exists",
+             "%s/sheet.html is already there. Why: " % STORY.replace(os.sep, "/")),
             ("repeated id", ["s01\t\tone", "s01\t\tagain"], "sheet.html", None, "s01 appears twice in "),
             ("empty", ["# made from shots.md abc"], "sheet.html", None, "The list is empty. Why: "),
             ("not html", ["s01\t\tone"], "sheet.txt", None, "The out name is wrong. Why: "),
@@ -601,6 +602,8 @@ class AllScriptsTest(TmpCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertEqual(scratch_files(ws), [])
         write_run(ws)
+        if os.name == "nt":
+            return
         for script, args in (("render.py", ["full", RUN]), ("frames.py", [RUN])):
             with self.subTest(script=script):
                 tools = fake_media_tools(os.path.join(make_tmp(), "fake bin"))
@@ -649,11 +652,11 @@ class ReviewFixTest(TmpCase):
                                 os.rename(os.path.join(source, name), os.path.join(target, name))
                             os.rmdir(source)
                         before = sorted(os.listdir(target))
-                        os.symlink(link_to, source)
+                        make_dir_link(link_to, source)
                         result = run_tool(ws, script, args)
                         self.assertEqual(result.returncode, 1, result.stdout)
-                        self.assertTrue(result.stderr.startswith("%s is inside footage/. Why: " % shown),
-                                        result.stderr)
+                        self.assertTrue(result.stderr.startswith("%s is inside footage/. Why: "
+                                                                 % shown.replace(os.sep, "/")), result.stderr)
                         self.assertEqual(sorted(os.listdir(target)), before)
 
     def test_scripts_refuse_a_destination_in_a_second_protected_folder(self):
@@ -670,7 +673,8 @@ class ReviewFixTest(TmpCase):
                     before = sorted(os.listdir(target))
                     result = run_tool(ws, script, args)
                     self.assertEqual(result.returncode, 1, result.stdout)
-                    self.assertTrue(result.stderr.startswith("%s is inside vault/. Why: " % shown), result.stderr)
+                    self.assertTrue(result.stderr.startswith("%s is inside vault/. Why: "
+                                                             % shown.replace(os.sep, "/")), result.stderr)
                     self.assertEqual(sorted(os.listdir(target)), before)
 
     def test_producers_refuse_a_clip_or_sound_that_leaves_footage(self):
@@ -685,12 +689,16 @@ class ReviewFixTest(TmpCase):
                 put(os.path.join(folder, "x.mp4"), fake_media("mp4", width=1920, height=1080, fps="50/1", frames=1000))
                 put(os.path.join(folder, "x.wav"), fake_media("wav", seconds=12, audio={"loudness": -20.0, "peak": -3.0}))
                 if how == "clip file":
+                    if os.name == "nt":
+                        continue
                     os.symlink(os.path.join(folder, "x.mp4"), os.path.join(ws, "footage", "day", "out.mp4"))
                     clip, want = "day/out.mp4", "shots.md: s02: the clip day/out.mp4 is not in footage/. Why: "
                 elif how == "clip folder":
-                    os.symlink(folder, os.path.join(ws, "footage", "day", "away"))
+                    make_dir_link(folder, os.path.join(ws, "footage", "day", "away"))
                     clip, want = "day/away/x.mp4", "shots.md: s02: the clip day/away/x.mp4 is not in footage/. Why: "
                 else:
+                    if os.name == "nt":
+                        continue
                     os.makedirs(os.path.join(ws, "footage", "music"))
                     os.symlink(os.path.join(folder, "x.wav"), os.path.join(ws, "footage", "music", "out.wav"))
                     clip, want = SHOTS[1][1], "brief.md: sound music/out.wav is not in footage/. Why: "
@@ -727,7 +735,7 @@ class ReviewFixTest(TmpCase):
                     os.makedirs(outside)
                     os.makedirs(os.path.dirname(where), exist_ok=True)
                 before = sorted(os.listdir(outside))
-                os.symlink(outside, where)
+                make_dir_link(outside, where)
                 result = run_tool(ws, script, args)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 named = "renders/" + RUN if linked == "renders" else linked.replace(os.sep, "/")
@@ -777,6 +785,8 @@ class ReviewFixTest(TmpCase):
         self.assertEqual(scratch_files(ws), [])
 
     def test_failure_after_the_claim_leaves_nothing(self):
+        if os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0):
+            self.skipTest("requires POSIX non-root directory chmod 0o555")
         ws = video_workspace()
         records = os.path.join(ws, "stages", "05_render", "output", RUN)
         os.makedirs(records)
@@ -837,7 +847,7 @@ class ReviewFixTwoTest(TmpCase):
                     time.sleep(0.02)
                 os.rename(where, outside)
                 before = sorted(os.listdir(outside))
-                os.symlink(outside, where)
+                make_dir_link(outside, where)
                 _, err = process.communicate(timeout=60)
                 self.assertEqual(process.returncode, 1, err)
                 self.assertTrue(err.startswith("%s is outside the workspace. Why: " % swapped.replace(os.sep, "/")),
@@ -846,6 +856,8 @@ class ReviewFixTwoTest(TmpCase):
                 self.assertEqual(scratch_files(ws), [])
 
     def test_sigterm_mid_render_publishes_nothing(self):
+        if os.name == "nt":
+            self.skipTest("POSIX SIGTERM handling")
         ws = video_workspace()
         tools = fake_media_tools(os.path.join(make_tmp(), "fake bin"))
         env = dict(os.environ, PATH=tools + os.pathsep + os.environ.get("PATH", ""), FAKE_FFMPEG_SLEEP="30")
@@ -865,6 +877,8 @@ class ReviewFixTwoTest(TmpCase):
         self.assertEqual(scratch_files(ws), [])
 
     def test_signal_held_during_publish(self):
+        if os.name == "nt":
+            self.skipTest("POSIX pthread_sigmask signal holding")
         for script in ("render.py", "frames.py"):
             with self.subTest(script=script):
                 module = load_tool(os.path.join(KIT, "tools", script))
@@ -929,9 +943,9 @@ class ReviewFixTwoTest(TmpCase):
 
                 def link(src, dst, **kw):
                     done = real_link(src, dst, **kw)
-                    if not os.path.islink(os.path.join(ws, swapped)):
+                    if not os.path.islink(os.path.join(ws, swapped)) and not os.path.isdir(moved):
                         os.rename(os.path.join(ws, swapped), moved)
-                        os.symlink(outside, os.path.join(ws, swapped))
+                        make_dir_link(outside, os.path.join(ws, swapped))
                     return done
 
                 def publish(argv):
@@ -956,7 +970,8 @@ class ReviewFixTwoTest(TmpCase):
                     return 0
 
                 entry = "render" if script == "render.py" else "frames"
-                old = {each: signal.getsignal(each) for each in (signal.SIGTERM, signal.SIGHUP)}
+                sigs = tuple(getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name))
+                old = {each: signal.getsignal(each) for each in sigs}
                 err = io.StringIO()
                 try:
                     with mock.patch.object(module.os, "link", link), mock.patch.object(module, entry, publish), \
@@ -987,10 +1002,10 @@ class ContactProtectedTest(TmpCase):
                 put(os.path.join(ws, STORY, "list.tsv"), "s01\t\tone\n")
                 out = os.path.join(STORY, "sheet.html")
                 if where == "out":
-                    os.symlink(target, os.path.join(ws, "linked"))
+                    make_dir_link(target, os.path.join(ws, "linked"))
                     out = os.path.join("linked", "sheet.html")
                 else:
-                    os.symlink(target, os.path.join(ws, "_scratch"))
+                    make_dir_link(target, os.path.join(ws, "_scratch"))
                 result = run_tool(ws, "contact.py", [os.path.join(STORY, "list.tsv"), out])
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("is inside footage/. Why: ", result.stderr)
@@ -1011,7 +1026,7 @@ class ContactProtectedTest(TmpCase):
         target = os.path.join(ws, "footage", "kept")
         os.makedirs(os.path.join(target, "inner"))
         put(os.path.join(ws, STORY, "list.tsv"), "s01\t\tone\n")
-        os.symlink(os.path.join(target, "inner"), os.path.join(ws, "linked"))
+        make_dir_link(os.path.join(target, "inner"), os.path.join(ws, "linked"))
         result = run_tool(ws, "contact.py", [os.path.join(STORY, "list.tsv"), "linked/../sheet.html"])
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("is inside footage/. Why: ", result.stderr)

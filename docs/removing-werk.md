@@ -16,7 +16,7 @@ Step 1 is a terminal command, not a command inside a session. In Claude Code:
 claude plugin uninstall werk@werk
 ```
 
-In other harnesses: run `codex plugin remove werk@werk` for Codex, remove `~/.gemini/config/plugins/werk` for Antigravity, remove `~/.grok/plugins/werk` for Grok Build, and delete `~/.local/bin/ws` if you linked it.
+In other harnesses: run `codex plugin remove werk@werk` for Codex, remove `~/.gemini/config/plugins/werk` for Antigravity, remove `~/.grok/plugins/werk` for Grok Build, and delete `~/.local/bin/ws` if you linked it. On Windows, run `pwsh "$HOME\.werk\scripts\install.ps1" -Uninstall` or delete `%USERPROFILE%\.local\bin\ws.cmd`.
 
 The block of step 2 reads as follows. The last line before the closing mark is `@werk/AGENTS.md`. In `.claude/CLAUDE.md` it is `@../werk/AGENTS.md`. Delete the lines from the first mark to the last:
 

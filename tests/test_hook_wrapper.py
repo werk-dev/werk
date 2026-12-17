@@ -1,58 +1,74 @@
 import json
 import os
-import shutil
 import subprocess
 import sys
+import unittest
 
 from helpers import PLUGIN, TmpCase, make_tmp, make_workspace
 
+from werk import VERSION
+
 HOOK = os.path.join(PLUGIN, "bin", "ws-hook")
+HOOK_CMD = os.path.join(PLUGIN, "bin", "ws-hook.cmd")
+WS_CMD = os.path.join(PLUGIN, "bin", "ws.cmd")
 MISSING = "Werk: Python 3 is missing. Run /werk:tools.\n"
 
 
+def _run_hook(args, cwd, env=None, stdin=""):
+    cmd = [sys.executable, "-I", "-B", HOOK] + list(args) if os.name == "nt" else [HOOK] + list(args)
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", env=env, input=stdin)
+
+
 class HookWrapperTest(TmpCase):
-    def bare_path(self):
-        folder = os.path.join(make_tmp(), "bare bin")
-        os.makedirs(folder)
-        for tool in ("sh", "dirname"):
-            os.symlink(shutil.which(tool), os.path.join(folder, tool))
-        return folder
-
-    def no_python(self, args, cwd):
-        folder = self.bare_path()
-        return subprocess.run(["/usr/bin/env", "-i", "PATH=" + folder, "sh", HOOK] + args,
-                              cwd=cwd, capture_output=True, text=True)
-
-    def test_outside_brief_without_python_is_silent(self):
-        r = self.no_python(["brief", "--hook"], make_tmp())
-        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
-
-    def test_outside_guard_without_python_is_silent(self):
-        r = self.no_python(["guard"], make_tmp())
-        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
-
-    def test_inside_brief_without_python_names_the_fix(self):
-        _, _, sub = make_workspace("nested")
-        r = self.no_python(["brief", "--hook"], sub)
-        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, MISSING, ""))
-
-    def test_inside_guard_and_journal_without_python_are_silent(self):
-        ws, _, _ = make_workspace("root")
-        for cmd in ("guard", "journal"):
-            r = self.no_python([cmd], ws)
-            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), cmd)
+    def test_outside_brief_and_guard_are_silent(self):
+        outside = make_tmp()
+        for args in (["brief", "--hook"], ["guard"], ["journal"]):
+            r = _run_hook(args, outside)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), args)
 
     def test_passes_arguments_on(self):
         ws, _, _ = make_workspace("root", protected=["footage"])
-        env = {"PATH": os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")}
-        r = subprocess.run([HOOK, "version"], cwd=ws, capture_output=True, text=True, env=env)
-        self.assertEqual((r.returncode, r.stdout), (0, "1.0.0\n"))
+        env = dict(os.environ, PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", ""))
+        r = _run_hook(["version"], ws, env=env)
+        self.assertEqual((r.returncode, r.stdout), (0, VERSION + "\n"))
         payload = {"tool_name": "Write", "cwd": ws,
                    "tool_input": {"file_path": os.path.join(ws, "footage", "x")}}
-        r = subprocess.run([HOOK, "guard"], cwd=ws, capture_output=True, text=True, env=env,
-                           input=json.dumps(payload))
-        self.assertEqual(r.returncode, 0)
+        r = _run_hook(["guard"], ws, env=env, stdin=json.dumps(payload))
+        self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_nested_subfolder_finds_workspace(self):
+        ws, _, sub = make_workspace("nested", protected=["footage"])
+        r = _run_hook(["version"], sub)
+        self.assertEqual((r.returncode, r.stdout), (0, VERSION + "\n"))
+
+    def test_windows_launchers_exist(self):
+        self.assertTrue(os.path.isfile(WS_CMD))
+        self.assertTrue(os.path.isfile(HOOK_CMD))
+
+    @unittest.skipUnless(os.name == "nt", "Windows batch launchers")
+    def test_windows_ws_cmd_and_hook_cmd(self):
+        ws, _, sub = make_workspace("nested", protected=["footage"])
+        env = dict(os.environ, PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", ""))
+        r = subprocess.run(["cmd", "/c", WS_CMD, "version"], cwd=ws, capture_output=True, text=True, env=env)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, VERSION))
+        # Non-zero exit code is preserved through ws.cmd -> ws
+        r = subprocess.run(["cmd", "/c", WS_CMD, "doctor"], cwd=make_tmp(), capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 2)
+        # ws-hook.cmd outside workspace is silent
+        r = subprocess.run(["cmd", "/c", HOOK_CMD, "brief", "--hook"], cwd=make_tmp(),
+                           capture_output=True, text=True, env=env)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        # ws-hook.cmd without Python prints missing message inside workspace for brief
+        empty_path = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+        no_py_env = {"PATH": empty_path, "SystemRoot": os.environ.get("SystemRoot", r"C:\Windows")}
+        r = subprocess.run(["cmd", "/c", HOOK_CMD, "brief", "--hook"], cwd=sub,
+                           capture_output=True, text=True, env=no_py_env)
+        self.assertEqual((r.returncode, r.stdout), (0, MISSING))
+        r = subprocess.run(["cmd", "/c", HOOK_CMD, "guard"], cwd=ws,
+                           capture_output=True, text=True, env=no_py_env)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
 
     def test_hooks_json_has_four_events_and_no_onfailure(self):
         with open(os.path.join(PLUGIN, "hooks", "hooks.json")) as f:
@@ -73,3 +89,7 @@ class HookWrapperTest(TmpCase):
                 self.assertEqual(groups[0]["matcher"], "Write|Edit|Bash")
             else:
                 self.assertNotIn("matcher", groups[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -163,6 +163,8 @@ class BriefTest(TmpCase):
         self.assertTrue(context.endswith(". Next: ws doctor"))
 
     def test_write_now_keeps_existing_mode(self):
+        if os.name == "nt":
+            self.skipTest("POSIX file modes")
         ws = self.fixture()
         path = os.path.join(ws, "NOW.md")
         put(path, "old\n")
@@ -189,10 +191,13 @@ class BriefTest(TmpCase):
                 brief.write_now(ws)
         with open(path, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "old\n")
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        if os.name != "nt":
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
         self.assertEqual(sorted(os.listdir(ws)), sorted(["NOW.md", "_meta", "stages", "some notes"]))
 
     def test_write_now_new_file_follows_umask(self):
+        if os.name == "nt":
+            self.skipTest("POSIX umask")
         ws = self.fixture()
         old = os.umask(0o077)
         try:
@@ -374,11 +379,12 @@ class BriefTest(TmpCase):
 
     def test_hook_wrapper_from_root_and_subfolder(self):
         wrapper = os.path.join(PLUGIN, "bin", "ws-hook")
+        cmd = [sys.executable, "-I", "-B", wrapper] if os.name == "nt" else [wrapper]
         for layout in LAYOUTS:
             ws, root, sub = make_workspace(layout)
             for where in (root, sub):
                 with self.subTest(layout=layout, where=where):
-                    result = subprocess.run([wrapper, "brief", "--hook"], cwd=where,
+                    result = subprocess.run(cmd + ["brief", "--hook"], cwd=where,
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]

@@ -13,6 +13,12 @@ import contextlib
 import hashlib
 import json
 import os
+
+def _same_root(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
 import re
 import shutil
 import signal
@@ -24,7 +30,27 @@ from fractions import Fraction
 USAGE = "python3 -I _tools/frames.py RUN"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SESSION = re.compile(r"[a-z]+-([0-9]+)-[A-Za-z0-9_]+")
-SIGNALS = {signal.SIGTERM, signal.SIGHUP}
+SIGNALS = {sig for name in ("SIGTERM", "SIGHUP") for sig in (getattr(signal, name, None),) if sig is not None}
+
+
+def _block_signals(block):
+    if hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_BLOCK if block else signal.SIG_UNBLOCK, SIGNALS)
+
+
+def _rmtree(path):
+    if not os.path.exists(path):
+        return
+    def _clear(func, target, _exc):
+        try:
+            os.chmod(target, 0o600)
+            func(target)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear)
+    else:
+        shutil.rmtree(path, onerror=_clear)
 TIMEOUT = 3600
 FRAME_WIDTH = 320
 JPEG = b"\xff\xd8\xff"
@@ -250,7 +276,7 @@ def inside(ws, relative, tool):
         raise Refusal("%s is inside %s/" % (relative, name),
                       "it resolves to %s, in a protected folder, and %s never writes there" % (where, tool),
                       "remove the link and run this again")
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("%s is outside the workspace" % relative,
                       "it resolves to %s, and %s writes only inside the workspace" % (where, tool),
                       "remove the link and run this again")
@@ -265,7 +291,7 @@ def scratch_folder(ws, tool):
         raise Refusal("_scratch/ is inside %s/" % name,
                       "it resolves to %s, in a protected folder, and %s never writes there" % (where, tool),
                       "remove the link _scratch and run this again")
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("_scratch/ is outside the workspace",
                       "it resolves to %s, and %s keeps its short-lived files in the workspace" % (where, tool),
                       "remove the link _scratch and run this again")
@@ -274,6 +300,22 @@ def scratch_folder(ws, tool):
 
 def alive(pid):
     """True unless no process has this pid."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return ctypes.get_last_error() == 5
+        try:
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == 259
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -289,7 +331,7 @@ def sweep(scratch):
         match = SESSION.fullmatch(name)
         path = os.path.join(scratch, name)
         if match and os.path.isdir(path) and not os.path.islink(path) and not alive(int(match.group(1))):
-            shutil.rmtree(path, ignore_errors=True)
+            _rmtree(path)
 
 
 @contextlib.contextmanager
@@ -303,14 +345,14 @@ def session(ws, tool):
     try:
         yield folder
     finally:
-        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        _block_signals(True)
         try:
-            shutil.rmtree(folder, ignore_errors=True)
+            _rmtree(folder)
             if os.path.exists(folder):
                 print("Also: %s was not removed. Why: a file in it could not be deleted. Next: remove it yourself"
                       % folder, file=sys.stderr)
         finally:
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+            _block_signals(False)
 
 
 class Stopped(BaseException):
@@ -346,7 +388,10 @@ def run_ffmpeg(argv, what, next_step):
     err = result.stderr.decode("utf-8", "replace")
     if result.returncode != 0:
         last = ([line.strip() for line in err.splitlines() if line.strip()] or [""])[-1]
-        raise Refusal(what, "%s exited %d%s" % (os.path.basename(argv[0]), result.returncode,
+        prog = os.path.basename(argv[0])
+        if os.name == "nt" and prog.lower().endswith((".cmd", ".bat", ".exe")):
+            prog = os.path.splitext(prog)[0]
+        raise Refusal(what, "%s exited %d%s" % (prog, result.returncode,
                                                 ": " + last if last else ""), next_step)
     return result.stdout.decode("utf-8", "replace"), err
 
@@ -403,7 +448,7 @@ def number_text(value):
 def found_in_footage(root, path):
     """True when path is a file whose real path lies under root, the real path of footage/."""
     real = os.path.realpath(path)
-    return os.path.isfile(real) and real != root and os.path.commonpath([root, real]) == root
+    return os.path.isfile(real) and real != root and _same_root(root, real)
 
 
 def run_inputs(ws, run, tool):
@@ -539,11 +584,11 @@ def place(ws, run, story, made, sheet):
 @contextlib.contextmanager
 def held():
     """Hold SIGTERM and SIGHUP while both outputs are published; one that came meanwhile acts after."""
-    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+    _block_signals(True)
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+        _block_signals(False)
 
 
 def frames(argv):
@@ -570,7 +615,7 @@ def frames(argv):
             lines.append("%s\tstages/%s/output/%s/frames/%s.jpg\t%s\n" % (shot["id"], STAGE, run, shot["id"],
                                                                          caption(shot)))
         sheet = os.path.join(folder, "sheet.tsv")
-        with open(sheet, "w", encoding="utf-8") as handle:
+        with open(sheet, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("".join(lines))
         place(ws, run, "stages/%s/output/%s" % (STAGE, run), made, sheet)
     print("stages/%s/output/%s/sheet.tsv: %d frames" % (STAGE, run, len(shots)))

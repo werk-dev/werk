@@ -75,7 +75,7 @@ def _changed_count(ws):
     With only an exclude pathspec, git status still covers the whole repository."""
     try:
         root = paths.session_root(ws)
-        now_md = os.path.relpath(os.path.join(ws, "NOW.md"), root)
+        now_md = os.path.relpath(os.path.join(ws, "NOW.md"), root).replace("\\", "/")
         result = subprocess.run(["git", "status", "--short", "--", ":(exclude,literal)" + now_md],
                                 cwd=root, capture_output=True)
     except OSError:
@@ -108,7 +108,9 @@ def append(ws, line, now):
     day = now.strftime("%Y-%m-%d")
     path = os.path.join(folder, day + ".md")
     data = (line + "\n").encode("utf-8")
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    flags = os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0)
+    fd = os.open(path, flags, 0o644)
+    msvcrt_held = False
     try:
         try:
             import fcntl
@@ -116,12 +118,23 @@ def append(ws, line, now):
             fcntl = None
         if fcntl is not None:
             fcntl.flock(fd, fcntl.LOCK_EX)
+        else:
+            try:
+                import msvcrt  # noqa: F401
+            except ImportError:
+                msvcrt = None
+            if msvcrt is not None:
+                paths._msvcrt_lock(fd)
+                msvcrt_held = True
         if os.fstat(fd).st_size == 0:
             data = ("# Journal %s\n\n" % day).encode("utf-8") + data
+        os.lseek(fd, 0, os.SEEK_END)
         written = os.write(fd, data)
         if written != len(data):
             raise OSError("only %d of %d bytes were written to %s" % (written, len(data), path))
     finally:
+        if msvcrt_held:
+            paths._msvcrt_unlock(fd)
         os.close(fd)
     return path
 

@@ -48,7 +48,7 @@ def put(folder, name, text):
 
 def run_check(stage, ws, folder, path=None):
     """(exit code, fact line, verdict line, all output): the last two printed lines."""
-    env = None if path is None else {"PATH": path}
+    env = None if path is None else dict(os.environ, PATH=path)
     result = subprocess.run([sys.executable, "-I", os.path.join(CHECKS, stage + ".py"), ws, folder],
                             cwd=ws, capture_output=True, text=True, env=env)
     lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
@@ -247,7 +247,9 @@ class BuildCheckTest(TmpCase):
             with self.subTest(layout=layout, mark=mark):
                 ws = workspace(layout, mark)
                 where = os.path.join(ws, "where")
-                checks_md(ws, [("pwd", 'pwd > "%s"' % where)])
+                cmd = ('"%s" -c "import os; print(os.getcwd())" > "%s"' % (sys.executable, where)
+                       if os.name == "nt" else 'pwd > "%s"' % where)
+                checks_md(ws, [("pwd", cmd)])
                 expected = ws if layout == "root" else os.path.dirname(ws)
                 self.assertEqual(self.check(ws)[:2], (0, "ran 1 commands in %s" % expected))
                 with open(where, encoding="utf-8") as handle:
@@ -329,19 +331,43 @@ GH_ARGS = ('if [ "$#" -ne 5 ] || [ "$1" != pr ] || [ "$2" != view ] || [ "$3" !=
 
 
 class ShipCheckTest(TmpCase):
-    def fake_gh(self, script):
-        """A PATH whose first folder holds sh and a fake gh, which refuses any arguments but
-        pr view URL --json state,comments,headRefName, then runs script."""
+    def _write_gh(self, stdout_text="", stderr_text="", code=0):
+        """A PATH whose first folder holds a fake gh that validates args and prints stdout/stderr."""
         folder = make_tmp()
+        if os.name == "nt":
+            py = os.path.join(folder, "fake_gh.py")
+            with open(py, "w", encoding="utf-8") as handle:
+                handle.write(
+                    "import sys\n"
+                    "want = ['pr', 'view', %r, '--json', 'state,comments,headRefName']\n"
+                    "if sys.argv[1:] != want:\n"
+                    "    sys.stderr.write('fake gh: unexpected arguments: ' + ' '.join(sys.argv[1:]) + '\\n')\n"
+                    "    sys.exit(97)\n"
+                    "sys.stdout.write(%r)\n"
+                    "sys.stderr.write(%r)\n"
+                    "sys.exit(%d)\n" % (URL, stdout_text, stderr_text, code)
+                )
+            gh = os.path.join(folder, "gh.cmd")
+            with open(gh, "w", encoding="utf-8", newline="\r\n") as handle:
+                handle.write('@echo off\n"%s" -I "%s" %%*\n' % (sys.executable, py))
+            return folder + os.pathsep + os.environ.get("PATH", "")
         os.symlink("/bin/sh", os.path.join(folder, "sh"))
         gh = os.path.join(folder, "gh")
+        script = ""
+        if stdout_text:
+            script += "cat <<'EOF'\n%s\nEOF\n" % stdout_text.rstrip("\n")
+        if stderr_text:
+            for line in stderr_text.splitlines():
+                script += "echo '%s' >&2\n" % line.replace("'", "'\\''")
+        if code:
+            script += "exit %d\n" % code
         with open(gh, "w", encoding="utf-8") as handle:
             handle.write("#!/bin/sh\n" + GH_ARGS + script)
         os.chmod(gh, 0o755)
         return folder + os.pathsep + os.environ.get("PATH", "")
 
     def gh_answers(self, data):
-        return self.fake_gh("cat <<'EOF'\n%s\nEOF\n" % json.dumps(data))
+        return self._write_gh(stdout_text=json.dumps(data) + "\n")
 
     def gh_prints(self, state, bodies, head=BRANCH):
         return self.gh_answers({"state": state, "comments": [{"body": body} for body in bodies],
@@ -432,17 +458,18 @@ class ShipCheckTest(TmpCase):
 
     def test_ship_without_gh_is_a_person_check(self):
         folder = make_tmp()
-        os.symlink("/bin/sh", os.path.join(folder, "sh"))
+        if os.name != "nt":
+            os.symlink("/bin/sh", os.path.join(folder, "sh"))
         self.assertEqual(self.check(folder), (4, "ship.md: %s; gh: not on PATH" % URL,
                                               "gh is missing: open %s and decide" % URL))
 
     def test_ship_gh_fails_is_a_person_check(self):
-        path = self.fake_gh("echo 'not logged in' >&2\necho 'run gh auth login' >&2\nexit 1\n")
+        path = self._write_gh(stderr_text="not logged in\nrun gh auth login\n", code=1)
         self.assertEqual(self.check(path), (4, "ship.md: %s; gh: no answer" % URL,
                                             "gh could not read %s: not logged in" % URL))
 
     def test_ship_gh_prints_non_json_is_a_person_check(self):
-        self.assertEqual(self.check(self.fake_gh("echo '<html>oops'\n")),
+        self.assertEqual(self.check(self._write_gh(stdout_text="<html>oops\n")),
                          (4, "ship.md: %s; gh: no answer" % URL, "gh could not read %s: unexpected answer" % URL))
 
     def test_ship_gh_answer_of_wrong_shape_is_a_person_check(self):

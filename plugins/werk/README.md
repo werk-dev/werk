@@ -1,6 +1,6 @@
 # Werk plugin
 
-Werk builds and runs agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work. Version 1.0.0 ships the blank, software, design, video and photo kits.
+Werk builds and runs agent workspaces: stages with contracts, checks with verdicts, and a guard, for any kind of work. Version 1.1.0 ships the blank, software, design, video and photo kits.
 
 Full documentation: the docs/ folder of the repository and https://getwerk.dev.
 
@@ -15,7 +15,7 @@ claude plugin install werk@werk
 
 ## Using ws
 
-Inside a Claude Code session the plugin puts `ws` on the path. For Codex, Antigravity and Grok Build, link `plugins/werk/bin/ws` into `~/.local/bin/ws` (or run `bash scripts/install.sh`). The launcher re-starts itself with `python3 -I`, so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS or Linux; Windows is not supported in 1.0.0.
+Inside a Claude Code session the plugin puts `ws` on the path. For Codex, Antigravity and Grok Build, link `plugins/werk/bin/ws` into `~/.local/bin/ws` (run `bash scripts/install.sh` on macOS and Linux, or `pwsh scripts/install.ps1` on Windows). The launcher re-starts itself with `python3 -I` (`ws.cmd` on Windows), so the program's own imports are isolated (Python's start-up files can still run before that re-start). It needs Python 3.9 or newer on macOS, Linux or Windows.
 
 NOW.md is rebuilt by `ws brief`, `ws check` and `ws journal`.
 
@@ -84,14 +84,14 @@ Every render, draft and export is a new file with the next number: `<name>-v1.mp
 Each kit ignores its linked folder, the folders in its `rendered` list, and, as every kit does, `NOW.md` and `_meta/journal/` (`ws brief` writes `NOW.md` again). Everything else is committed, including the records, which are what git keeps of each version.
 
 - Video: `footage`, `renders/` and `_scratch/` are ignored. A fresh checkout has the briefs, scripts, `shots.md`, the storyboard frames, the contact sheets and the records, not the drafts, renders or footage surveys. To make a render again:
-  1. Link the clips again: `ln -s "<folder>" footage`.
+  1. Link the clips again: `ln -s "<folder>" footage` (on Windows: `cmd /c mklink /J footage "<folder>"`).
   2. The stage passed, so it is locked: `ws check 05_render <run> --reopen '<words>'` (`04_assemble` for a draft).
   3. Run `python3 -I _tools/render.py full <run>` (`draft` for a draft). It writes the next version, v2 after v1.
   4. Run `ws check 05_render <run>` (`ws check 04_assemble <run>` for a draft).
 
   `clips.py` makes a survey again with no reopen.
 - Photo: `originals`, `renders/`, `exports/`, `edited/` and `_scratch/` are ignored. A fresh checkout has the briefs, the manifest, the picks, `edits.md`, the contact sheet files and the records, not the thumbnails, the exports or the edited files. To make them again:
-  1. Link the photos again: `ln -s "<folder>" originals`.
+  1. Link the photos again: `ln -s "<folder>" originals` (on Windows: `cmd /c mklink /J originals "<folder>"`).
   2. The person puts each edited file back in `edited/<run>/`. Werk keeps no copy, so keep one somewhere else.
   3. Thumbnails: `ws check 03_cull <run> --reopen '<words>'`, move `sheet.tsv` and `sheet.html` of the run to `_archive/03_cull/<run>-<n>/`, run `thumbs.py` and `contact.py`, and pass the cull again with the person's words.
   4. Exports: `ws check 05_export <run> --reopen '<words>'`, run `python3 -I _tools/export.py <run>` (the next version), then `ws check 05_export <run>`.
@@ -115,12 +115,12 @@ Uninstall the plugin in your harness (`claude plugin uninstall werk@werk`, `code
 In the software kit, `_shared/checks.md` is code too: the build check runs every command in it with `sh` and the person's rights, in both lanes the agent runs them too, and they may use the network. Read a change to that table like code.
 
 
-The guard reads Write, Edit and plain shell commands: redirects, and the commands tee, touch, rm, cp and mv, also after cd or pushd. It is a best-effort reader. It cannot see:
+The guard reads Write, Edit and plain shell commands: redirects, and the commands tee, touch, rm, cp, mv, sed -i and truncate, also after cd or pushd. On Windows it also reads PowerShell and cmd.exe write commands such as Set-Content, Out-File, Remove-Item, Copy-Item, Move-Item, del, copy and move. It is a best-effort reader. It cannot see:
 
 - paths held in variables or built by expansion
 - options that take a value (`cp -t dir`, `touch -r ref`)
 - `sudo`, `env`, `xargs`, `find -delete` and other wrappers
-- other programs that write (`sed -i`, `dd`, `ln`, `install`, `truncate`, `python3 -c`, script files, a tool's own output argument)
+- other programs that write (`dd`, `ln`, `install`, `python3 -c`, script files, a tool's own output argument)
 - `[[ a > b ]]` and `(( a > b ))`
 - the `<>` redirect
 - `case` patterns

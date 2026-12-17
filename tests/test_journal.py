@@ -313,10 +313,11 @@ class JournalTest(TmpCase):
 
     def test_hook_wrapper_appends_session_end(self):
         hook = os.path.join(PLUGIN, "bin", "ws-hook")
-        env = {"PATH": os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")}
+        cmd = [sys.executable, "-I", "-B", hook] if os.name == "nt" else [hook]
+        env = dict(os.environ, PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", ""))
         for layout, where in [(l, w) for l in LAYOUTS for w in ("ws", "sub")]:
             ws, _, sub = self.fixture(layout)
-            r = subprocess.run([hook, "journal"], cwd=ws if where == "ws" else sub, capture_output=True, text=True, env=env,
+            r = subprocess.run(cmd + ["journal"], cwd=ws if where == "ws" else sub, capture_output=True, text=True, env=env,
                                input='{"hook_event_name": "SessionEnd"}')
             self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), layout)
             found = [l for l in entries(ws) if l.startswith("- ")]
@@ -358,7 +359,8 @@ class NowAfterJournalTest(TmpCase):
 
     def test_hook_wrapper_rebuilds_now_md(self):
         hook = os.path.join(PLUGIN, "bin", "ws-hook")
-        env = {"PATH": os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")}
+        cmd = [sys.executable, "-I", "-B", hook] if os.name == "nt" else [hook]
+        env = dict(os.environ, PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", ""))
         for layout in LAYOUTS:
             for blocked in (False, True):
                 with self.subTest(layout=layout, blocked=blocked):
@@ -366,7 +368,7 @@ class NowAfterJournalTest(TmpCase):
                     make_run(ws, "01_spec", "add-login", "fail: too short")
                     if blocked:
                         os.makedirs(os.path.join(ws, "NOW.md"))
-                    r = subprocess.run([hook, "journal"], cwd=sub, capture_output=True, text=True,
+                    r = subprocess.run(cmd + ["journal"], cwd=sub, capture_output=True, text=True,
                                        env=env, input='{"hook_event_name": "SessionEnd"}')
                     self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
                     self.assertEqual(len([l for l in entries(ws) if l.startswith("- ")]), 1)

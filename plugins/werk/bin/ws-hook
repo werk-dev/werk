@@ -1,26 +1,52 @@
-#!/bin/sh
-# ws-hook: finds a Werk workspace from $PWD upward, stays silent when there is none.
-# For harnesses that run hooks from the plugin folder and pass cwd in stdin JSON
-# (Antigravity sets PLUGIN_ROOT, or WERK_HARNESS=antigravity), delegate straight to ws.
-cmd="$1"
-here=$(dirname "$0")
-if [ "$WERK_HARNESS" = "antigravity" ] || { [ -n "$PLUGIN_ROOT" ] && [ -z "$CLAUDE_PLUGIN_ROOT" ]; }; then
-  if ! command -v python3 >/dev/null 2>&1; then
-    printf '%s\n' '{}'
-    exit 0
-  fi
-  exec python3 -I -B "$here/ws" "$@"
-fi
-d="$PWD"
-found=""
-while :; do
-  if [ -f "$d/_meta/workspace.json" ] || [ -f "$d/werk/_meta/workspace.json" ]; then found=1; break; fi
-  [ "$d" = "/" ] && break
-  d=$(dirname "$d")
-done
-[ -n "$found" ] || exit 0
-if ! command -v python3 >/dev/null 2>&1; then
-  if [ "$cmd" = "brief" ]; then printf '%s\n' "Werk: Python 3 is missing. Run /werk:tools."; fi
-  exit 0
-fi
-exec python3 -I -B "$here/ws" "$@"
+#!/usr/bin/env python3
+"""ws-hook: finds a Werk workspace from the current directory upward, stays silent when there is none.
+
+For harnesses that run hooks from the plugin folder and pass cwd in stdin JSON
+(Antigravity sets PLUGIN_ROOT, or WERK_HARNESS=antigravity), delegate straight to ws.
+"""
+import os
+import subprocess
+import sys
+
+MISSING_PYTHON = "Werk: Python 3 is missing. Run /werk:tools."
+
+
+def _is_antigravity():
+    return os.environ.get("WERK_HARNESS") == "antigravity" or bool(
+        os.environ.get("PLUGIN_ROOT") and not os.environ.get("CLAUDE_PLUGIN_ROOT")
+    )
+
+
+def _has_workspace(start):
+    folder = os.path.abspath(start)
+    while True:
+        if os.path.isfile(os.path.join(folder, "_meta", "workspace.json")) or os.path.isfile(
+            os.path.join(folder, "werk", "_meta", "workspace.json")
+        ):
+            return True
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return False
+        folder = parent
+
+
+def _exec_ws(ws_path, args):
+    cmd = [sys.executable, "-I", "-B", ws_path] + list(args)
+    if os.name == "nt":
+        return subprocess.call(cmd)
+    os.execv(sys.executable, cmd)
+    return 0
+
+
+def main(argv):
+    here = os.path.dirname(os.path.realpath(__file__))
+    ws_path = os.path.join(here, "ws")
+    if _is_antigravity():
+        return _exec_ws(ws_path, argv[1:])
+    if not _has_workspace(os.getcwd()):
+        return 0
+    return _exec_ws(ws_path, argv[1:])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

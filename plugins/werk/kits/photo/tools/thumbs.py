@@ -17,6 +17,12 @@ import contextlib
 import hashlib
 import json
 import os
+
+def _same_root(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
 import re
 import shutil
 import signal
@@ -28,7 +34,27 @@ from typing import Optional
 USAGE = "python3 -I _tools/thumbs.py RUN"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SESSION = re.compile(r"[a-z]+-([0-9]+)-[A-Za-z0-9_]+")
-SIGNALS = {signal.SIGTERM, signal.SIGHUP}
+SIGNALS = {sig for name in ("SIGTERM", "SIGHUP") for sig in (getattr(signal, name, None),) if sig is not None}
+
+
+def _block_signals(block):
+    if hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_BLOCK if block else signal.SIG_UNBLOCK, SIGNALS)
+
+
+def _rmtree(path):
+    if not os.path.exists(path):
+        return
+    def _clear(func, target, _exc):
+        try:
+            os.chmod(target, 0o600)
+            func(target)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear)
+    else:
+        shutil.rmtree(path, onerror=_clear)
 TIMEOUT = 3600
 BATCH = 200
 HEAD = 16
@@ -87,7 +113,7 @@ def read_manifest(path):
         raise ValueError("%s cannot be read: %s" % (name, error.strerror))
     except UnicodeDecodeError:
         raise ValueError("%s is not UTF-8 text" % name)
-    lines = text.split("\n")
+    lines = text.replace("\r\n", "\n").split("\n")
     if lines[-1] == "":
         lines.pop()
     if not lines or lines[0] != MANIFEST_HEADER:
@@ -221,7 +247,7 @@ def inside(ws, relative, tool):
         raise Refusal("%s is inside %s/" % (relative, name),
                       "it resolves to %s, in a protected folder, and %s never writes there" % (where, tool),
                       "remove the link and run this again")
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("%s is outside the workspace" % relative,
                       "it resolves to %s, and %s writes only inside the workspace" % (where, tool),
                       "remove the link and run this again")
@@ -236,6 +262,22 @@ def make_folder(ws, relative, tool):
 
 def alive(pid):
     """True unless no process has this pid."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return ctypes.get_last_error() == 5
+        try:
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == 259
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -251,7 +293,7 @@ def sweep(scratch):
         match = SESSION.fullmatch(name)
         path = os.path.join(scratch, name)
         if match and os.path.isdir(path) and not os.path.islink(path) and not alive(int(match.group(1))):
-            shutil.rmtree(path, ignore_errors=True)
+            _rmtree(path)
 
 
 @contextlib.contextmanager
@@ -268,14 +310,14 @@ def session(ws, tool):
     try:
         yield folder
     finally:
-        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        _block_signals(True)
         try:
-            shutil.rmtree(folder, ignore_errors=True)
+            _rmtree(folder)
             if os.path.exists(folder):
                 print("Also: %s was not removed. Why: a file in it could not be deleted. Next: remove it yourself"
                       % folder, file=sys.stderr)
         finally:
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+            _block_signals(False)
 
 
 class Stopped(BaseException):
@@ -293,11 +335,11 @@ def stop(signum, frame):
 @contextlib.contextmanager
 def held():
     """Hold SIGTERM and SIGHUP while outputs are published; one that came meanwhile acts after."""
-    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+    _block_signals(True)
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+        _block_signals(False)
 
 
 
@@ -314,21 +356,24 @@ def last_line(err):
     return ([line.strip() for line in err.splitlines() if line.strip()] or [""])[-1]
 
 
-def run_program(argv, what, next_step, check=True):
+def run_program(argv, what, next_step, check=True, cwd=None):
     """Run one ffmpeg or exiftool argument list; returns (exit code, stdout bytes, stderr text). With check, a
     non-zero exit is told as what, with the program's last stderr line in the Why."""
+    prog = os.path.basename(argv[0])
+    if os.name == "nt" and prog.lower().endswith((".cmd", ".bat", ".exe")):
+        prog = os.path.splitext(prog)[0]
     try:
-        result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        result = subprocess.run(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
-        raise Refusal(what, "%s ran past %d s" % (os.path.basename(argv[0]), TIMEOUT), next_step)
+        raise Refusal(what, "%s ran past %d s" % (prog, TIMEOUT), next_step)
     except OSError as error:
-        raise Refusal(what, "%s did not start: %s" % (os.path.basename(argv[0]), error.strerror),
+        raise Refusal(what, "%s did not start: %s" % (prog, error.strerror),
                       "install it with /werk:tools")
     err = result.stderr.decode("utf-8", "replace")
     if check and result.returncode != 0:
         last = last_line(err)
-        raise Refusal(what, "%s exited %d%s" % (os.path.basename(argv[0]), result.returncode,
+        raise Refusal(what, "%s exited %d%s" % (prog, result.returncode,
                                                 ": " + last if last else ""), next_step)
     return result.returncode, result.stdout, err
 
@@ -341,20 +386,32 @@ def read_tags(exiftool, paths, tags, shown, next_step):
     found = {}
     for start in range(0, len(unique), BATCH):
         batch = unique[start:start + BATCH]
-        code, out, err = run_program([exiftool, "-json", "-n"] + ["-" + tag for tag in tags] + batch,
-                                     "exiftool could not read %s" % shown(batch[0]), next_step, check=False)
+        cwd = None
+        call_batch = batch
+        if os.name == "nt" and batch:
+            try:
+                cwd = os.path.commonpath([os.path.dirname(os.path.abspath(p)) for p in batch])
+                call_batch = [os.path.relpath(os.path.abspath(p), cwd) for p in batch]
+            except ValueError:
+                cwd = None
+                call_batch = batch
+        code, out, err = run_program([exiftool, "-json", "-n"] + ["-" + tag for tag in tags] + call_batch,
+                                     "exiftool could not read %s" % shown(batch[0]), next_step, check=False, cwd=cwd)
         try:
             entries = json.loads(out.decode("utf-8", "replace")) if out.strip() else []
             read = {entry["SourceFile"]: entry for entry in entries
                     if isinstance(entry, dict) and "SourceFile" in entry}
+            by_norm = {os.path.normcase(os.path.normpath(os.path.abspath(
+                os.path.join(cwd, k) if cwd and not os.path.isabs(k) else k))): v for k, v in read.items()}
         except (ValueError, TypeError):
-            read = {}
+            read, by_norm = {}, {}
         for path in batch:
-            if path not in read:
+            entry = read.get(path) or by_norm.get(os.path.normcase(os.path.normpath(os.path.abspath(path))))
+            if entry is None:
                 last = last_line(err)
                 raise Refusal("%s cannot be read by exiftool" % shown(path),
                               "exiftool exited %d%s" % (code, ": " + last if last else ""), next_step)
-        found.update(read)
+            found[path] = entry
     return found
 
 
@@ -393,7 +450,7 @@ def originals_root(ws, tool):
     originals = os.path.join(ws, "originals")
     if not os.path.lexists(originals):
         raise Refusal("originals/ is missing", "%s reads the photos through originals/" % tool,
-                      'link the photos with ln -s "<folder>" originals')
+                      ('link the photos with cmd /c mklink /J originals "<folder>"' if os.name == "nt" else 'link the photos with ln -s "<folder>" originals'))
     real = os.path.realpath(originals)
     if not os.path.isdir(originals):
         raise Refusal("originals/ points to %s, which is not there" % real,
@@ -449,12 +506,20 @@ def make_thumb(ffmpeg, exiftool, folder, ident, path, shown, tags, again):
 def publish_thumb(ws, thumbs_folder, made, thumb):
     """Link the finished thumbnail into the thumbnails folder, checked inside the workspace right before, with
     SIGTERM and SIGHUP held; one already there is kept."""
-    os.chmod(made, 0o444)
+    if os.name != "nt":
+        os.chmod(made, 0o444)
     make_folder(ws, thumbs_folder, "thumbs.py")
+    target = os.path.join(ws, thumbs_folder, thumb)
     with held():
         inside(ws, thumbs_folder, "thumbs.py")
         try:
-            os.link(made, os.path.join(ws, thumbs_folder, thumb))
+            os.link(made, target)
+            if os.name == "nt":
+                try:
+                    os.remove(made)
+                except OSError:
+                    pass
+                os.chmod(target, 0o444)
         except FileExistsError:
             pass
 
@@ -462,12 +527,20 @@ def publish_thumb(ws, thumbs_folder, made, thumb):
 def place_sheet(ws, run, cull, sheet):
     """Claim the finished sheet.tsv in the run folder cull by a link, checked inside the workspace right before,
     with SIGTERM and SIGHUP held; never over a sheet."""
-    os.chmod(sheet, 0o444)
+    if os.name != "nt":
+        os.chmod(sheet, 0o444)
     make_folder(ws, cull, "thumbs.py")
+    target = os.path.join(ws, cull, "sheet.tsv")
     with held():
         inside(ws, cull, "thumbs.py")
         try:
-            os.link(sheet, os.path.join(ws, cull, "sheet.tsv"))
+            os.link(sheet, target)
+            if os.name == "nt":
+                try:
+                    os.remove(sheet)
+                except OSError:
+                    pass
+                os.chmod(target, 0o444)
         except FileExistsError:
             refuse_old(ws, run)
 
@@ -518,7 +591,7 @@ def thumbs(argv):
         paths = {}
         for ident, name, _, _ in manifest:
             path = os.path.join(ws, "originals", name)
-            if not os.path.isfile(path) or os.path.commonpath([root, os.path.realpath(path)]) != root:
+            if not os.path.isfile(path) or not _same_root(root, os.path.realpath(path)):
                 raise Refusal("originals/%s is missing" % name, "the manifest lists it as %s" % ident,
                               "connect the drive that holds the photos, or ingest again")
             paths[ident] = path
@@ -545,7 +618,7 @@ def thumbs(argv):
             missing += 0 if pictured else 1
             lines.append("%s\t%s\t%s\n" % (ident, picture if pictured else "", caption(name, tags[path], pictured)))
         sheet = os.path.join(folder, "sheet.tsv")
-        with open(sheet, "x", encoding="utf-8") as handle:
+        with open(sheet, "x", encoding="utf-8", newline="\n") as handle:
             handle.write("".join(lines))
         place_sheet(ws, run, cull, sheet)
     print("%s/sheet.tsv: %s, %d with no preview" % (cull, counted(len(manifest), "photo"), missing))

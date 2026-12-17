@@ -24,7 +24,7 @@ Every `AGENTS.md` carries the rule as its second hard rule:
 
 > 2. Only `ws check` writes a verdict; never write a `check.md` yourself.
 
-A verdict is the file `check.md` in a run folder. Its first line is `pass` or `fail: <why>`. [ws check](../commands/check.md) runs the check scripts of the stage and writes it. A verdict that an agent typed would prove nothing.
+A verdict is the file `check.md` in a run folder. Its first line is `pass` or `fail: <why>`. [ws check](../commands/check.md) runs the check scripts of the stage and writes it. It locks `check.md` read-only and stores its SHA-256 digest in `_meta/verdicts.json`. A verdict that an agent typed would prove nothing.
 
 ## What you see
 
@@ -49,4 +49,4 @@ ws check 01_gather first-draft --pass "Notes read and fine"
 
 - The guard reads Write, Edit and plain shell commands, and it cannot see everything. A program that writes the file in another way is not seen. [Guard refusals](guard-refusals.md) lists its limits.
 - The owner's words are trusted from the agent. They are not verified.
-- `ws doctor` reports a verdict whose first line is neither `pass` nor `fail: <why>`. [Doctor findings](doctor-findings.md) shows the line.
+- `ws doctor` and later `ws check` runs report a verdict that fails digest checks or has a bad first line. [Doctor findings](doctor-findings.md) shows both lines.

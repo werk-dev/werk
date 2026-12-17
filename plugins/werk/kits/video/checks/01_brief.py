@@ -10,6 +10,12 @@ Standard library only and self-contained, so a copy works as a workspace kit.py.
 markers are render.py's, copied unchanged; a test keeps them equal.
 """
 import os
+
+def _same_root(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
 import re
 import sys
 from fractions import Fraction
@@ -240,7 +246,7 @@ def brief_and_row(ws, run):
 def found_in_footage(root, path):
     """True when path is a file whose real path lies under root, the real path of footage/."""
     real = os.path.realpath(path)
-    return os.path.isfile(real) and real != root and os.path.commonpath([root, real]) == root
+    return os.path.isfile(real) and real != root and _same_root(root, real)
 
 
 def count_files(top):
@@ -258,11 +264,11 @@ def judge(ws, folder, report):
     run = os.path.basename(os.path.normpath(folder))
     footage = os.path.join(ws, "footage")
     if not os.path.lexists(footage):
-        raise Fail('footage/ is missing: link the clips with ln -s "<folder>" footage')
+        raise Fail('footage/ is missing: link the clips with ' + ('cmd /c mklink /J footage "<folder>"' if os.name == "nt" else 'ln -s "<folder>" footage'))
     real = os.path.realpath(footage)
     if not os.path.exists(footage):
         raise Fail("footage/ points to %s, which is not there" % real)
-    if os.path.commonpath([real, os.path.realpath(ws)]) == real:
+    if _same_root(real, os.path.realpath(ws)):
         raise Fail("footage/ points to %s, which holds this workspace" % real)
     if not os.path.isdir(footage):
         raise Fail("footage/ is not a folder")

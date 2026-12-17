@@ -61,7 +61,7 @@ def _run_script(ws, path, folder):
     """Run one script. Returns (exit code or None when it could not start, last printed line)."""
     try:
         result = subprocess.run([sys.executable, "-I", "-B", path, ws, folder], cwd=ws,
-                                capture_output=True, text=True, errors="replace")
+                                capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError as error:
         sys.stderr.write("%s: %s\n" % (os.path.basename(path), error))
         return None, ""
@@ -95,18 +95,52 @@ def _from_scripts(ws, scripts, folder, day):
 
 
 def _write(folder, text):
-    # type: (str, str) -> None
+    # type: (str, str) -> str
+    """Write check.md atomically, unlocking any existing read-only verdict briefly and locking
+    the written file read-only (0o444). Returns its SHA-256 hex digest."""
     fd, tmp = tempfile.mkstemp(prefix=".check.", suffix=".tmp", dir=folder)
+    dest = os.path.join(folder, runs.CHECK_FILE)
+    unlocked = False
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
-        os.replace(tmp, os.path.join(folder, runs.CHECK_FILE))
+        if os.path.lexists(dest) and not os.path.islink(dest):
+            os.chmod(dest, 0o644)
+            unlocked = True
+        os.replace(tmp, dest)
+        unlocked = False
+        os.chmod(dest, 0o444)
+        return runs.verdict_digest_bytes(text.encode("utf-8"))
     except BaseException:
+        if unlocked:
+            try:
+                os.chmod(dest, 0o444)
+            except OSError:
+                pass
         try:
             os.remove(tmp)
         except OSError:
             pass
         raise
+
+
+def _tamper_finding(ws, config, stage, run, mode):
+    # type: (str, dict, str, str, object) -> object
+    """A [stops work] message when _meta/verdicts.json is unusable or a verdict fails digest
+    verification, or None. Owner --pass/--fail/--skip may repair the targeted stage and run."""
+    tampered, problem = runs.tampered_verdicts(ws, config)
+    if problem is not None:
+        return ("[stops work] _meta/verdicts.json is not usable (%s). "
+                "Fix: remove _meta/verdicts.json and record each verdict again with ws check" % problem)
+    for bad_stage, bad_run in tampered:
+        if mode in ("pass", "fail", "skip") and bad_stage == stage and bad_run == run:
+            continue
+        shown = "" if bad_run == runs.UNNAMED else " " + bad_run
+        words = ["ws", "check", bad_stage] + ([] if bad_run == runs.UNNAMED else [bad_run])
+        fix = "record it again with %s (or --fail \"<why>\")" % paths.command(words, "--pass", WORDS)
+        return "[stops work] The verdict of %s%s does not match its recorded digest. Fix: %s" % (
+            bad_stage, shown, fix)
+    return None
 
 
 def _refuse(what, why, nxt):
@@ -125,15 +159,15 @@ def _file_error(what, path, error):
     return _refuse(what, "%s: %s" % (path, error.strerror or error), "ls -la %s" % shlex.quote(near))
 
 
-def _settle(ws, stage, run, text, reopen, again):
-    # type: (str, str, str, str, bool, str) -> int
+def _settle(ws, stage, run, text, reopen, again, mode=None):
+    # type: (str, str, str, str, bool, str, object) -> int
     """Under the workspace lock, read the verdict again and write text only when it still may be.
     Returns 0 when written, 2 when refused. Without the lock nothing is written. A written
     verdict rebuilds NOW.md under the same lock."""
     from werk import brief  # brief imports this module
     try:
         with paths.locked(ws, required=True):
-            code = _settle_locked(ws, stage, run, text, reopen)
+            code = _settle_locked(ws, stage, run, text, reopen, mode)
             if code == 0:  # still under the lock, so a later verdict's NOW.md is written last
                 brief.refresh_now(ws)
             return code
@@ -141,10 +175,17 @@ def _settle(ws, stage, run, text, reopen, again):
         return _refuse("Could not lock the workspace", str(error), again)
 
 
-def _settle_locked(ws, stage, run, text, reopen):
-    # type: (str, str, str, str, bool) -> int
+def _settle_locked(ws, stage, run, text, reopen, mode=None):
+    # type: (str, str, str, str, bool, object) -> int
+    config = paths.load_config(ws)
+    finding = _tamper_finding(ws, config, stage, run, mode)
+    if finding is not None:
+        sys.stderr.write(finding + "\n")
+        return 2
     folder = runs.run_folder(ws, stage, run)
-    passed = runs.verdict(ws, stage, run) == "pass"
+    digests, _ = runs.read_verdicts(ws)
+    tampered = runs.verdict_tampered(ws, stage, run, digests, config)
+    passed = runs.verdict(ws, stage, run) == "pass" and not tampered
     if reopen and not passed:
         return _refuse("Nothing to reopen", "%s has no pass for this run" % stage,
                        _command(stage, run))
@@ -152,7 +193,8 @@ def _settle_locked(ws, stage, run, text, reopen):
         return _refuse("This stage has passed", "a passed stage is locked",
                        _command(stage, run, "--reopen", WORDS))
     try:
-        _write(folder, text)
+        digest = _write(folder, text)
+        runs.write_verdict_digest(ws, stage, run, digest)
     except OSError as error:
         return _file_error("Could not write the verdict", folder, error)
     return 0
@@ -167,6 +209,11 @@ def run(ws, stage_arg, run_arg, mode, words, today):
     except runs.RunError as error:
         sys.stderr.write("%s\n" % error)
         return 2
+    config = paths.load_config(ws)
+    finding = _tamper_finding(ws, config, stage, run, mode)
+    if finding is not None:
+        sys.stderr.write(finding + "\n")
+        return 2
     day = today.isoformat()
     again = paths.command(["ws", "check", stage_arg] + ([] if run_arg is None else [run_arg])
                           + ([] if mode is None else ["--" + mode, str(words)]))
@@ -176,18 +223,20 @@ def run(ws, stage_arg, run_arg, mode, words, today):
             return _refuse("No words given", "--%s needs the owner's words" % mode,
                            _command(stage, run, "--" + mode, WORDS))
     if mode == "reopen":
-        code = _settle(ws, stage, run, 'fail: reopened\nowner | %s | "%s"\n' % (day, words), True, again)
+        code = _settle(ws, stage, run, 'fail: reopened\nowner | %s | "%s"\n' % (day, words), True, again, mode)
         if code == 0:
             where = stage if run == runs.UNNAMED else "%s of %s" % (stage, _escaped(run))
             sys.stdout.write(LEARN % where)
         return code
-    if runs.verdict(ws, stage, run) == "pass":
+    digests, _ = runs.read_verdicts(ws)
+    tampered = runs.verdict_tampered(ws, stage, run, digests, config)
+    if runs.verdict(ws, stage, run) == "pass" and not tampered:
         return _refuse("This stage has passed", "a passed stage is locked",
                        _command(stage, run, "--reopen", WORDS))
     folder = runs.run_folder(ws, stage, run)
-    # An invalid verdict is not a pass: the owner's flag may record it again even with no other
-    # file. A script check still needs work to check.
-    rewrite = mode is not None and runs.verdict(ws, stage, run) == "bad"
+    # An invalid or tampered verdict is not a pass: the owner's flag may record it again even with
+    # no other file. A script check still needs work to check.
+    rewrite = mode is not None and (runs.verdict(ws, stage, run) == "bad" or tampered)
     if not rewrite and (not os.path.isdir(folder) or not runs.has_files(ws, stage, run)):
         return _refuse("Nothing to check", "%s holds no work" % os.path.relpath(folder, ws),
                        "put the stage's work in %s" % shlex.quote(os.path.relpath(folder, ws)))
@@ -206,7 +255,7 @@ def run(ws, stage_arg, run_arg, mode, words, today):
         line1 = runs.FAIL_PREFIX + words if mode == "fail" else "pass"
         who = "skipped by the owner" if mode == "skip" else "owner"
         line2 = '%s | %s | "%s"' % (who, day, words)
-    refused = _settle(ws, stage, run, "%s\n%s\n" % (line1, line2), False, again)
+    refused = _settle(ws, stage, run, "%s\n%s\n" % (line1, line2), False, again, mode)
     if refused:
         return refused
     return 1 if line1.startswith(runs.FAIL_PREFIX) else 0

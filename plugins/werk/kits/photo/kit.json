@@ -61,7 +61,8 @@
       "reason": "thumbnails and exports",
       "install": {
         "macos": "brew install ffmpeg",
-        "linux": "sudo apt install ffmpeg"
+        "linux": "sudo apt install ffmpeg",
+        "windows": "winget install Gyan.FFmpeg"
       }
     },
     {
@@ -71,7 +72,8 @@
       "reason": "reads sizes, orientation and tags, and copies or removes tags on exports",
       "install": {
         "macos": "brew install exiftool",
-        "linux": "sudo apt install libimage-exiftool-perl"
+        "linux": "sudo apt install libimage-exiftool-perl",
+        "windows": "winget install OliverBetz.ExifTool"
       }
     }
   ]

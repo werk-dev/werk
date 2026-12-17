@@ -15,6 +15,12 @@ import contextlib
 import hashlib
 import json
 import os
+
+def _same_root(root, path):
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
 import re
 import shutil
 import signal
@@ -24,7 +30,27 @@ import tempfile
 USAGE = "python3 -I _tools/ingest.py RUN"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SESSION = re.compile(r"[a-z]+-([0-9]+)-[A-Za-z0-9_]+")
-SIGNALS = {signal.SIGTERM, signal.SIGHUP}
+SIGNALS = {sig for name in ("SIGTERM", "SIGHUP") for sig in (getattr(signal, name, None),) if sig is not None}
+
+
+def _block_signals(block):
+    if hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_BLOCK if block else signal.SIG_UNBLOCK, SIGNALS)
+
+
+def _rmtree(path):
+    if not os.path.exists(path):
+        return
+    def _clear(func, target, _exc):
+        try:
+            os.chmod(target, 0o600)
+            func(target)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear)
+    else:
+        shutil.rmtree(path, onerror=_clear)
 STAGE = "02_ingest"
 TRIES = 5
 
@@ -114,7 +140,7 @@ def read_manifest(path):
         raise ValueError("%s cannot be read: %s" % (name, error.strerror))
     except UnicodeDecodeError:
         raise ValueError("%s is not UTF-8 text" % name)
-    lines = text.split("\n")
+    lines = text.replace("\r\n", "\n").split("\n")
     if lines[-1] == "":
         lines.pop()
     if not lines or lines[0] != MANIFEST_HEADER:
@@ -220,7 +246,7 @@ def inside(ws, relative, tool):
         raise Refusal("%s is inside %s/" % (relative, name),
                       "it resolves to %s, in a protected folder, and %s never writes there" % (where, tool),
                       "remove the link and run this again")
-    if os.path.commonpath([real, where]) != real:
+    if not _same_root(real, where):
         raise Refusal("%s is outside the workspace" % relative,
                       "it resolves to %s, and %s writes only inside the workspace" % (where, tool),
                       "remove the link and run this again")
@@ -235,6 +261,22 @@ def make_folder(ws, relative, tool):
 
 def alive(pid):
     """True unless no process has this pid."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))
+        if not handle:
+            return ctypes.get_last_error() == 5
+        try:
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == 259
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -250,7 +292,7 @@ def sweep(scratch):
         match = SESSION.fullmatch(name)
         path = os.path.join(scratch, name)
         if match and os.path.isdir(path) and not os.path.islink(path) and not alive(int(match.group(1))):
-            shutil.rmtree(path, ignore_errors=True)
+            _rmtree(path)
 
 
 @contextlib.contextmanager
@@ -267,14 +309,14 @@ def session(ws, tool):
     try:
         yield folder
     finally:
-        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+        _block_signals(True)
         try:
-            shutil.rmtree(folder, ignore_errors=True)
+            _rmtree(folder)
             if os.path.exists(folder):
                 print("Also: %s was not removed. Why: a file in it could not be deleted. Next: remove it yourself"
                       % folder, file=sys.stderr)
         finally:
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+            _block_signals(False)
 
 
 class Stopped(BaseException):
@@ -292,11 +334,11 @@ def stop(signum, frame):
 @contextlib.contextmanager
 def held():
     """Hold SIGTERM and SIGHUP while outputs are published; one that came meanwhile acts after."""
-    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+    _block_signals(True)
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
+        _block_signals(False)
 
 
 
@@ -334,7 +376,7 @@ def originals_root(ws, tool):
     originals = os.path.join(ws, "originals")
     if not os.path.lexists(originals):
         raise Refusal("originals/ is missing", "%s reads the photos through originals/" % tool,
-                      'link the photos with ln -s "<folder>" originals')
+                      ('link the photos with cmd /c mklink /J originals "<folder>"' if os.name == "nt" else 'link the photos with ln -s "<folder>" originals'))
     real = os.path.realpath(originals)
     if not os.path.isdir(originals):
         raise Refusal("originals/ points to %s, which is not there" % real,
@@ -354,7 +396,7 @@ def shoot_folder(root, folder):
     """(real path, the name shown: originals/ or originals/<folder>) of the brief's folder, refused unless it
     resolves to a folder inside root."""
     real = os.path.realpath(os.path.join(root, folder))
-    if os.path.commonpath([root, real]) != root or not os.path.isdir(real):
+    if not _same_root(root, real) or not os.path.isdir(real):
         raise Refusal("%s is not a folder in originals/" % folder, "ingest.py reads only a folder under originals/",
                       "fix the folder in brief.md")
     relative = os.path.relpath(real, root)
@@ -371,7 +413,7 @@ def photos_under(top, root, ws_real):
                     and os.path.realpath(os.path.join(folder, name)) != ws_real]
         for name in files:
             path = os.path.join(folder, name)
-            if not os.path.isfile(path) or os.path.commonpath([root, os.path.realpath(path)]) != root:
+            if not os.path.isfile(path) or not _same_root(root, os.path.realpath(path)):
                 continue
             relative = os.path.relpath(path, root).replace(os.sep, "/")
             if any(mark in relative for mark in "\t\n\r"):
@@ -442,7 +484,17 @@ def restore(ws, records, moved, target):
         raise Refusal("The old manifest stays in %s" % os.path.relpath(moved, ws).replace(os.sep, "/"),
                       "the new one could not be put in its place and the old one could not go back",
                       "check the run folder %s, then run ingest.py again" % records)
+    if os.name == "nt":
+        try:
+            os.chmod(moved, 0o600)
+        except OSError:
+            pass
     os.remove(moved)
+    if os.name == "nt":
+        try:
+            os.chmod(target, 0o444)
+        except OSError:
+            pass
 
 
 def place(ws, run, made):
@@ -458,6 +510,12 @@ def place(ws, run, made):
         try:
             inside(ws, records, "ingest.py")
             os.link(made, target)
+            if os.name == "nt":
+                try:
+                    os.remove(made)
+                except OSError:
+                    pass
+                os.chmod(target, 0o444)
         except BaseException as error:
             if moved:
                 restore(ws, records, moved, target)
@@ -480,7 +538,7 @@ def ingest(argv):
     top, shown = shoot_folder(root, brief["folder"])
     photos, others = photos_under(top, root, os.path.realpath(ws))
     if not photos:
-        raise Refusal("%s holds no photo" % shown.rstrip("/"), "ingest.py takes the files whose extension is %s"
+        raise Refusal("%s holds no photo" % shown.replace("\\", "/").rstrip("/"), "ingest.py takes the files whose extension is %s"
                       % ", ".join(sorted(KINDS)), "name a folder of the shoot in brief.md, or add the photos there")
     records = "stages/%s/output/%s" % (STAGE, run)
     for relative in (records, "_archive/%s" % STAGE):
@@ -502,9 +560,10 @@ def ingest(argv):
             total += size
             lines.append("%s\t%s\t%d\t%s\n" % (ids[path], path, size, sha256_file(full)))
         made = os.path.join(folder, "manifest.tsv")
-        with open(made, "x", encoding="utf-8") as handle:
+        with open(made, "x", encoding="utf-8", newline="\n") as handle:
             handle.write(MANIFEST_HEADER + "\n" + "".join(lines))
-        os.chmod(made, 0o444)
+        if os.name != "nt":
+            os.chmod(made, 0o444)
         place(ws, run, made)
     print("%s/manifest.tsv: %s, %s; %s skipped" % (records, counted(len(photos), "original"), size_text(total),
                                                    counted(others, "other file")))
