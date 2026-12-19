@@ -1,6 +1,8 @@
-<p>
-  <img src="plugins/werk/assets/icon.svg" alt="Werk logo" width="64" height="64" />
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/marks/werk-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="plugins/werk/assets/icon.svg">
+  <img src="plugins/werk/assets/icon.svg" alt="Werk logo" width="64" height="64">
+</picture>
 
 # Werk
 
